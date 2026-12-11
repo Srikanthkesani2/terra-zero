@@ -259,14 +259,114 @@ export function buildValley(scene) {
       box(parent,0x765e41,x,.065,0,1.32,.16,count*.73+.45);
       for(let i=0;i<count;i++){
         const plant=group(parent,x,.14,(i-(count-1)/2)*.73);
-        for(const side of [-1,1]) ball(plant,color,side*.13,.26,0,.28,.12,.17).rotation.z=side*.58;
-        roof(plant,0xbbc45d,0,.4,0,.17,.6,.17);
+        const rice=parent===farm;
+        box(plant,rice?0x638644:color,0,.25,0,.055,.5,.055);
+        for(const side of [-1,1]){
+          const leaf=box(plant,rice?0x6f9845:color,side*.12,.31,0,.052,.38,.06);
+          leaf.rotation.z=side*.48;
+          const upper=box(plant,rice?0x88a94d:color,side*.1,.44,.025,.04,.31,.045);
+          upper.rotation.z=-side*.62;
+        }
+        if(rice){
+          const stem=box(plant,0xb3a85b,.035,.58,.015,.032,.35,.035);
+          stem.rotation.z=.13;
+          for(let grain=0;grain<4;grain++){
+            ball(plant,0xd4c27a,.04+(grain%2)*.055,.57-grain*.055,.03,.055,.034,.04);
+          }
+        }else{
+          for(const side of [-1,1]) ball(plant,color,side*.13,.26,0,.28,.12,.17).rotation.z=side*.58;
+          roof(plant,0xbbc45d,0,.4,0,.17,.6,.17);
+        }
         result.push(plant);
       }
     }
     return result;
   }
   plants.push(plots(garden,5,3,0x638942),plots(farm,12,5,0x85a342));
+
+  // A small fenced paddock gives the farm edge some life without occupying the crop rows.
+  const paddock=group(scene,28.25,0,29.5);
+  for(const x of [-1.9,1.9]){
+    for(const z of [-4.6,-2.3,0,2.3,4.6])box(paddock,0x70543a,x,.62,z,.13,1.24,.13);
+    for(const y of [.42,.9])box(paddock,0x9b7750,x,y,0,.12,.09,9.2);
+  }
+  for(const z of [-4.6,4.6]){
+    for(const x of [-1.9,-.95,0,.95,1.9])box(paddock,0x70543a,x,.62,z,.13,1.24,.13);
+    for(const y of [.42,.9])box(paddock,0x9b7750,0,y,z,3.9,.09,.12);
+  }
+  const trough=group(paddock,-.7,.0,3.7);
+  box(trough,0x75634c,0,.32,0,1.35,.16,.62);
+  box(trough,0x73979a,0,.42,0,1.16,.035,.45);
+
+  const livestock=[];
+  function makeCow(x,z,coat,patch){
+    const animal=group(scene,x,0,z);
+    ball(animal,coat,0,.98,0,.69,.49,1.02);
+    ball(animal,coat,0,.83,-.57,.55,.39,.48);
+    for(const [px,pz,scale] of [[-.34,.28,.24],[.29,-.27,.27],[-.1,-.42,.18]]){
+      const mark=ball(animal,patch,px,1.06,pz,scale,.26,scale*1.15);
+      mark.rotation.y=px*1.7;
+    }
+    const head=group(animal,0,1.03,.77);
+    ball(head,coat,0,.04,.19,.36,.34,.37);
+    ball(head,0xd2b8a0,0,-.1,.48,.27,.19,.22);
+    for(const side of [-1,1]){
+      ball(head,coat,side*.34,.2,.12,.19,.09,.15).rotation.z=side*.28;
+      ball(head,0x352b25,side*.16,.15,.48,.035,.04,.035);
+      roof(head,0xd8c6a8,side*.18,.47,.02,.075,.22,.075).rotation.z=-side*.22;
+    }
+    ball(animal,0xd5a2a2,0,.57,-.1,.23,.12,.26);
+    const legs=[];
+    for(const side of [-1,1])for(const fore of [-1,1]){
+      const leg=group(animal,side*.39,.68,fore*.62);
+      box(leg,coat,0,-.22,0,.18,.46,.2);
+      box(leg,0x433a30,0,-.45,.035,.19,.12,.23);
+      legs.push(leg);
+    }
+    const tail=group(animal,0,1.12,-.83);
+    box(tail,coat,0,-.2,-.16,.09,.42,.09).rotation.x=-.55;
+    ball(tail,0x45382d,0,-.41,-.29,.1,.13,.12);
+    livestock.push({head,legs,tail,phase:x});
+  }
+  makeCow(27.25,27.4,0xe6dfcc,0x403b35);
+  makeCow(29.05,31.3,0xc9a879,0x70513d);
+
+  function makeGoat(x,z){
+    const animal=group(scene,x,0,z);
+    ball(animal,0xd7d0bd,0,.8,0,.48,.39,.68);
+    const head=group(animal,0,1.08,.53);
+    ball(head,0xd7d0bd,0,.06,.12,.27,.28,.3);
+    ball(head,0xb99a78,0,-.05,.36,.2,.15,.16);
+    for(const side of [-1,1]){
+      ball(head,0xd7d0bd,side*.27,.18,.08,.17,.07,.13);
+      roof(head,0x8b795f,side*.12,.44,.02,.07,.25,.07).rotation.z=-side*.18;
+      ball(head,0x302b25,side*.12,.14,.37,.025,.03,.025);
+    }
+    const legs=[];
+    for(const side of [-1,1])for(const fore of [-1,1]){
+      const leg=group(animal,side*.28,.55,fore*.39);
+      box(leg,0xc5bda9,0,-.2,0,.12,.39,.13);
+      box(leg,0x484039,0,-.4,.02,.13,.09,.16);
+      legs.push(leg);
+    }
+    livestock.push({head,legs,tail:null,phase:x+1.5});
+  }
+  makeGoat(26.5,32.9);
+
+  const chickens=[];
+  for(let i=0;i<5;i++){
+    const bird=group(scene,24.5+(i%3)*.65,0,27.2+Math.floor(i/3)*.8);
+    ball(bird,0xe5d7b6,0,.3,0,.2,.23,.27);
+    ball(bird,0xb64c36,0,.49,.15,.09,.11,.09);
+    roof(bird,0xc64d35,0,.57,.13,.055,.13,.055);
+    ball(bird,0xd2a94e,0,.28,.29,.09,.045,.13);
+    for(const side of [-1,1]){
+      box(bird,0x9d7540,side*.08,.09,0,.035,.2,.035);
+      ball(bird,0x302b25,side*.055,.38,.23,.018,.022,.018);
+    }
+    chickens.push(bird);
+  }
+
   const pump=group(scene,12,0,13);
   box(pump,0x82765e,0,.2,1,2.3,.4,2);
   box(pump,0x477f83,0,.8,1,1.6,.8,1.1);
@@ -352,6 +452,15 @@ export function buildValley(scene) {
         plant.rotation.z=Math.sin(time*2+i*.4)*conditions.wind*.1;
       });
     });
+    livestock.forEach(({head,legs,tail,phase})=>{
+      head.rotation.x=.055+Math.sin(time*1.35+phase)*.075;
+      legs.forEach((leg,index)=>{leg.rotation.x=Math.sin(time*2+phase+index*Math.PI)*.035;});
+      if(tail)tail.rotation.x=Math.sin(time*3+phase)*.28;
+    });
+    chickens.forEach((bird,index)=>{
+      bird.rotation.y=Math.sin(time*.9+index*2)*.16;
+      bird.rotation.x=Math.max(0,Math.sin(time*2.3+index*1.7))*.16;
+    });
   }
   function collision(x,z,radius,world){
     if(Math.abs(x)>60-radius||Math.abs(z)>60-radius)return true;
@@ -384,11 +493,24 @@ export function makePlayer(scene) {
     legs.push(leg);
   }
   const carried=box(model,0xb28755,0,1.16,.49,.53,.36,.36);
-  return {root,animate(time,moving,running,holding,working) {
+  return {root,ridePose(time,speed,steer){
+    model.position.y=-.06+Math.sin(time*15)*Math.min(.018,Math.abs(speed)*.001);
+    model.rotation.x=.12;
+    legs.forEach((leg,i)=>{
+      leg.rotation.x=-1.04+Math.sin(time*8+i*Math.PI)*.018;
+      leg.rotation.z=i===0?-.12:.12;
+    });
+    arms.forEach((arm,i)=>{
+      arm.rotation.x=-1.06;
+      arm.rotation.z=(i===0?-.12:.12)-steer*.045;
+    });
+    carried.visible=false;
+  },animate(time,moving,running,holding,working) {
     const stride=moving?Math.sin(time*(running?14:10))*(running?.8:.55):0;
     model.position.y=moving ? Math.abs(stride)*.075 : Math.sin(time*2)*.015;
-    legs[0].rotation.x=stride;
-    legs[1].rotation.x=-stride;
+    model.rotation.x=0;
+    legs[0].rotation.set(stride,0,0);
+    legs[1].rotation.set(-stride,0,0);
     arms.forEach((arm,i)=>{
       arm.rotation.x=holding?-1.08:working?-1.4+Math.sin(time*19)*.5:stride*(i===0?-.7:.7);
       arm.rotation.z=holding?(i===0?.26:-.26):0;
@@ -451,5 +573,96 @@ export function makeTruck(scene) {
       wheel.rotation.x+=speed*dt/.44;
     });
     brakes.forEach(light=>{light.material=braking?brakeMaterial:material(0x863735);});
+  }};
+}
+
+
+export function makeMotorcycle(scene) {
+  const root=group(scene);
+  const frame=group(root);
+  const red=0xb94f37, dark=0x292e2b, metal=0x8e958b, seat=0x45372f;
+  const tyreGeometry=new THREE.CylinderGeometry(.41,.41,.19,20);
+  tyreGeometry.rotateZ(Math.PI/2);
+  const rimGeometry=new THREE.CylinderGeometry(.245,.245,.205,16);
+  rimGeometry.rotateZ(Math.PI/2);
+  const wheels=[];
+  const rear=group(root,0,.43,-.94);
+  shape(rear,tyreGeometry,dark,0,0,0,1,1,1);
+  shape(rear,rimGeometry,metal,0,0,0,1,1,1);
+  ball(rear,0x555d57,0,0,0,.12,.12,.12);
+  const frontSteer=group(root,0,.43,.88);
+  shape(frontSteer,tyreGeometry,dark,0,0,0,1,1,1);
+  shape(frontSteer,rimGeometry,metal,0,0,0,1,1,1);
+  ball(frontSteer,0x555d57,0,0,0,.12,.12,.12);
+  wheels.push(rear,frontSteer);
+
+  // Low, compact frame, engine, tank and saddle.
+  box(frame,metal,0,.79,-.1,.13,.13,1.48);
+  const lower=box(frame,0x555e57,0,.54,.02,.12,.12,.74);
+  lower.rotation.x=-.38;
+  const engine=box(frame,0x777d73,0,.68,-.02,.53,.5,.48);
+  engine.rotation.x=-.12;
+  box(frame,0xb9b9a2,0,.7,.24,.56,.1,.08);
+  box(frame,0x363b36,0,1.02,-.48,.6,.19,.82);
+  const saddle=box(frame,seat,0,1.13,-.48,.56,.16,.8);
+  saddle.rotation.x=-.08;
+  const tank=ball(frame,red,0,1.14,.08,.48,.31,.65);
+  tank.rotation.x=.14;
+  box(frame,0xd7b88a,0,1.31,.1,.32,.035,.25);
+  for(const side of [-1,1]){
+    box(frame,red,side*.31,.88,-.47,.12,.3,.43);
+    box(frame,metal,side*.27,.64,.07,.12,.12,.36).rotation.x=.24;
+    const pipe=shape(frame,new THREE.CylinderGeometry(.105,.105,.92,10),0x77796f,side*.25,.63,-.52,1,1,1);
+    pipe.rotation.x=Math.PI/2;
+    box(frame,dark,side*.43,.72,-.62,.16,.13,.48);
+    box(frame,metal,side*.53,.56,-.3,.32,.08,.12);
+  }
+  // Swing arm and visible rear suspension.
+  const swing=box(frame,0x59615b,0,.49,-.58,.12,.1,.79);
+  swing.rotation.x=.12;
+  for(const side of [-1,1]){
+    const shock=box(frame,0xb6ad91,side*.22,.74,-.57,.075,.55,.075);
+    shock.rotation.x=-.28;
+  }
+  // Front fork, mudguard, headlamp and handlebar rotate together for steering.
+  for(const side of [-1,1]){
+    const fork=box(frontSteer,0xaaa995,side*.13,.44,0,.065,.83,.065);
+    fork.rotation.x=-.16;
+  }
+  const fender=ball(frontSteer,red,0,.78,.02,.31,.13,.52);
+  fender.scale.set(.31,.13,.52);
+  const lamp=ball(frontSteer,0xf0d9a1,0,1.27,.12,.22,.22,.15);
+  const lampShell=ball(frontSteer,dark,0,1.27,.045,.27,.27,.13);
+  lamp.position.z=.18;
+  const handle=box(frontSteer,dark,0,1.42,.08,.9,.075,.08);
+  for(const side of [-1,1]){
+    const grip=box(frontSteer,0x33312c,side*.49,1.42,.08,.2,.1,.12);
+    grip.rotation.z=side*.16;
+    const mirrorStem=box(frontSteer,metal,side*.31,1.67,.01,.035,.38,.035);
+    mirrorStem.rotation.z=-side*.3;
+    ball(frontSteer,dark,side*.4,1.85,.04,.14,.1,.055);
+    box(frontSteer,0x7f8b83,side*.4,1.85,.075,.12,.065,.025);
+  }
+  box(frame,0x9c332a,0,1.02,-1.0,.22,.12,.12);
+  box(frame,0x665e4d,0,.36,.08,.12,.08,.12);
+  for(const side of [-1,1]){
+    box(frame,dark,side*.34,.43,-.12,.26,.09,.11);
+    box(frame,0x5c574c,side*.34,.88,.02,.11,.11,.1);
+  }
+  const lampGlow=new THREE.MeshStandardMaterial({color:0xffe3b4,emissive:0xf9ce79,emissiveIntensity:1.15});
+  const light=shape(frontSteer,new THREE.SphereGeometry(1,12,8),0xffe3b4,0,1.27,.205,.14,.14,.06);
+  light.material=lampGlow;
+  const rearLamp=box(frame,0xc34a37,0,1.03,-.93,.24,.1,.08);
+  const fenderBack=ball(frame,red,0,.74,-.99,.31,.12,.34);
+  const exhaust=shape(frame,new THREE.CylinderGeometry(.075,.09,.72,10),metal,.27,.58,-.74,1,1,1);
+  exhaust.rotation.x=Math.PI/2;
+  return {root,animate(dt,speed,steer,braking,time){
+    frontSteer.rotation.y=steer*.36;
+    wheels.forEach(wheel=>{wheel.rotation.x+=speed*dt/.41;});
+    frame.rotation.z=THREE.MathUtils.lerp(frame.rotation.z,-steer*Math.min(Math.abs(speed)/12,1)*.16,Math.min(1,dt*6));
+    frame.position.y=Math.sin(time*18)*Math.abs(speed)*.0018;
+    rearLamp.material=braking?new THREE.MeshStandardMaterial({color:0xff5144,emissive:0xd02b16,emissiveIntensity:1.1}):material(0xc34a37);
+    light.material=lampGlow;
+    lampShell.visible=true;
   }};
 }
