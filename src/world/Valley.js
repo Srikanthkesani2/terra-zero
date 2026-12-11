@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { locations, litter } from '../systems/MissionSystem.js';
 
 const boxGeometry = new THREE.BoxGeometry();
@@ -42,10 +43,38 @@ function sign(parent, title, x, z) {
   ctx.fillText(title,256,64,470);
   const texture = new THREE.CanvasTexture(board);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(4,.78),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
-  panel.position.set(x,1.7,z+.07);
-  parent.add(panel);
+  const boardGeometry=new THREE.PlaneGeometry(4,.78);
+  const boardMaterial=new THREE.MeshBasicMaterial({map:texture});
+  for(const side of [-1,1]){
+    const panel=new THREE.Mesh(boardGeometry,boardMaterial);
+    panel.position.set(x,1.7,z+side*.07);
+    panel.rotation.y=side===1?0:Math.PI;
+    parent.add(panel);
+  }
   for (const side of [-1,1]) box(parent,0x674b33,x+side*1.7,.85,z,.13,1.7,.13);
+}
+function batchScenery(scene, dynamic) {
+  const batches = new Map();
+  scene.updateMatrixWorld(true);
+  scene.traverse(obj=>{
+    if(!obj.isMesh||obj.isInstancedMesh||dynamic.has(obj)||dynamic.has(obj.parent))return;
+    const attributes=Object.keys(obj.geometry.attributes).sort().join(',');
+    const key=`${obj.material.id}/${obj.castShadow}/${obj.receiveShadow}/${Boolean(obj.geometry.index)}/${attributes}`;
+    if(!batches.has(key))batches.set(key,[]);
+    batches.get(key).push(obj);
+  });
+  for(const meshes of batches.values()){
+    if(meshes.length<2)continue;
+    const geometries=meshes.map(mesh=>mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
+    const combined=mergeGeometries(geometries);
+    geometries.forEach(geometry=>geometry.dispose());
+    if(!combined)continue;
+    const batch=new THREE.Mesh(combined,meshes[0].material);
+    batch.castShadow=meshes[0].castShadow;
+    batch.receiveShadow=meshes[0].receiveShadow;
+    meshes.forEach(mesh=>mesh.removeFromParent());
+    scene.add(batch);
+  }
 }
 export function buildValley(scene) {
   let seed = 181;
@@ -60,7 +89,24 @@ export function buildValley(scene) {
     mesh.material = road;
     mesh.castShadow = false;
   };
-  box(scene,0x829757,0,-.22,0,132,.42,132).castShadow=false;
+  const terrainTexture = document.createElement('canvas');
+  terrainTexture.width = terrainTexture.height = 256;
+  const textureContext = terrainTexture.getContext('2d');
+  textureContext.fillStyle = '#b7bd88';
+  textureContext.fillRect(0,0,256,256);
+  for(let i=0;i<2100;i++){
+    const tint=Math.floor(95+random()*130);
+    textureContext.fillStyle=`rgba(${tint},${tint+6},${Math.floor(tint*.73)},.15)`;
+    textureContext.fillRect(random()*256,random()*256,1+random()*7,1+random()*7);
+  }
+  const terrainMap = new THREE.CanvasTexture(terrainTexture);
+  terrainMap.colorSpace = THREE.SRGBColorSpace;
+  terrainMap.wrapS=terrainMap.wrapT=THREE.RepeatWrapping;
+  terrainMap.repeat.set(13,13);
+  terrainMap.anisotropy=4;
+  const terrain = box(scene,0x829757,0,-.22,0,132,.42,132);
+  terrain.material = new THREE.MeshStandardMaterial({color:0x9da87a,map:terrainMap,roughness:1});
+  terrain.castShadow=false;
   lane(0,0,8,112);
   lane(-12,0,80,7);
   lane(-8,16,6,34);
@@ -198,6 +244,8 @@ export function buildValley(scene) {
     const hill=ball(scene,0x6c8666,Math.cos(a)*101,-8,Math.sin(a)*101,12+random()*21,12+random()*22,12+random()*15);
     hill.castShadow=false;
   }
+
+  batchScenery(scene,new Set([...lightPoles,...scraps,irrigation]));
 
   const [gx,gz]=locations.garden;
   const [fx,fz]=locations.farm;
@@ -371,7 +419,13 @@ export function makeTruck(scene) {
   box(body,dark,0,.67,-1.91,2.11,.24,.14);
   box(body,dark,0,1.01,1.886,.9,.19,.06);
   for(let i=0;i<5;i++)box(body,0x9c9c81,0,.945+i*.033,1.922,.89,.012,.022);
-  for(const side of [-1,1])box(body,0xefe3bd,side*.7,1.06,1.9,.36,.19,.065);
+  const headlights=[-1,1].map(side=>box(body,0xefe3bd,side*.7,1.06,1.9,.36,.19,.065));
+  const lampMaterial=new THREE.MeshStandardMaterial({color:0xffe3ac,emissive:0xffd397,emissiveIntensity:1.8});
+  const beam=new THREE.SpotLight(0xffe0a3,38,19,.53,.75,1.2);
+  beam.position.set(0,1.05,1.93);
+  beam.target.position.set(0,.08,11);
+  body.add(beam,beam.target);
+  beam.visible=false;
   const brakes=[-1,1].map(side=>box(body,0x863735,side*.75,1.01,-1.877,.28,.23,.074));
   const brakeMaterial=new THREE.MeshStandardMaterial({color:0xff5144,emissive:0xd02b16,emissiveIntensity:1.5});
   const cargo=box(body,0xbc8c59,0,1.45,-1,1.24,.48,.92);
@@ -386,8 +440,10 @@ export function makeTruck(scene) {
     box(wheel,0xc5be9f,Math.sign(x)*.24,0,0,.03,.12,.12);
     tires.push({steering,wheel,front:z>0});
   }
-  return {root,animate(dt,speed,steer,braking,loaded,time){
+  return {root,animate(dt,speed,steer,braking,loaded,time,headlightsOn=false){
     cargo.visible=loaded;
+    beam.visible=headlightsOn;
+    headlights.forEach(light=>{light.material=headlightsOn?lampMaterial:material(0xefe3bd);});
     body.rotation.z=THREE.MathUtils.lerp(body.rotation.z,-steer*speed*.005,Math.min(1,dt*7));
     body.position.y=Math.sin(time*23)*Math.abs(speed)*.0017;
     tires.forEach(({steering,wheel,front})=>{

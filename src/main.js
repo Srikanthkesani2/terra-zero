@@ -53,6 +53,14 @@ rainGeometry.setAttribute('position',new THREE.BufferAttribute(particles,3));
 const rain = new THREE.LineSegments(rainGeometry,new THREE.LineBasicMaterial({color:0xc7deea,transparent:true,opacity:.46}));
 rain.frustumCulled = false;
 scene.add(rain);
+const dustPositions = new Float32Array(33*3);
+const dustLife = new Float32Array(33);
+const dustGeometry = new THREE.BufferGeometry();
+dustGeometry.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
+const dust = new THREE.Points(dustGeometry,new THREE.PointsMaterial({color:0xcead70,size:.16,transparent:true,opacity:.32,depthWrite:false}));
+dust.frustumCulled=false;
+scene.add(dust);
+let dustIndex=0, dustDelay=0;
 const birds = new THREE.Group();
 for (let i=0;i<5;i++) {
   const wings = new THREE.Group();
@@ -84,7 +92,7 @@ const active = () => state.driving ? truck.root : player.root;
 
 function quality() {
   const high = state.settings.graphics === 'high';
-  renderer.setPixelRatio(Math.min(devicePixelRatio,high?1.5:1));
+  renderer.setPixelRatio(high ? Math.min(devicePixelRatio,1.5) : .75);
   renderer.setSize(innerWidth,innerHeight);
   renderer.shadowMap.enabled=high;
 }
@@ -238,6 +246,39 @@ function perform(key, choice) {
   }
   if (state.driving || key!=='e') return;
   const p=vec(player.root);
+  const t=vec(truck.root);
+  const farm=gap(p,locations.farm)<2.75;
+  const market=gap(p,locations.market)<2.75;
+  const besideTruck=gap(p,t)<3.4;
+  if(finish() && farm && !state.carry && !state.cargo && !state.scrap){
+    if(state.world.crop<70){notify('Crops are growing · '+Math.floor(state.world.crop)+' / 70');return;}
+    state.world.crop=0;
+    state.carry='produce';
+    notify('Produce harvested · load it into the pickup');
+    persist();
+    return;
+  }
+  if(finish()&&state.carry==='produce'&&(market||besideTruck)){
+    if(market){
+      state.world.supply+=32;
+      state.world.delivered+=32;
+      state.money+=12;
+      notify('Market supplied · +12 credits','complete');
+    }else{
+      state.cargo='produce';
+      notify('Produce loaded · deliver it to the market');
+    }
+    state.carry=null;
+    persist();
+    return;
+  }
+  if(finish()&&state.cargo==='produce'&&besideTruck&&gap(t,locations.market)<8){
+    state.cargo=null;
+    state.carry='produce';
+    notify('Carry the produce to the market stall');
+    persist();
+    return;
+  }
   if(gap(p,locations.recycle)<2.75 && state.scrap) {
     state.scrap=false;
     state.money+=6;
@@ -418,7 +459,7 @@ function move(dt,conditions) {
       p.x=x;p.z=z;
     }else speed*=.13;
     state.fuel=Math.max(0,state.fuel-Math.abs(speed)*dt*(state.upgraded?.010:state.world.road?.013:.021));
-    truck.animate(dt,speed,steer,brake||(forward<0&&speed>0),Boolean(state.cargo),visualTime);
+    truck.animate(dt,speed,steer,brake||(forward<0&&speed>0),Boolean(state.cargo),visualTime,sunlight(state.world)<.35);
   }else{
     const side=-steer;
     const scale=(state.carry?4.1:running?8:5.2)*dt/(Math.hypot(forward,side)||1);
@@ -491,7 +532,7 @@ function atmosphere(world,conditions,dt){
   scene.fog.color.copy(sky);
   scene.fog.density=conditions.name==='Fog'?.033:conditions.rain>.5?.019:.008;
   sun.intensity=.45+(twilight?.78:0)+sunlightAmount*conditions.sun*2.5;
-  ambient.intensity=.92+sunlightAmount*1.15+(twilight?.42:0);
+  ambient.intensity=1.02+sunlightAmount*1.15+(twilight?.55:0);
   const focus=active().position;
   sun.target.position.set(focus.x,0,focus.z);
   scout.set(-36*Math.cos(hour(world)/24*Math.PI*2),24+sunlightAmount*32,24);
@@ -512,6 +553,24 @@ function atmosphere(world,conditions,dt){
     }
     rainGeometry.attributes.position.needsUpdate=true;
   }
+  dustDelay-=dt;
+  if(state.driving&&!view&&Math.abs(speed)>4&&conditions.rain<.5&&dustDelay<=0&&Math.abs(truck.root.position.z)>4.5){
+    const p=truck.root.position;
+    const angle=truck.root.rotation.y;
+    const offset=(Math.random()-.5)*1.8;
+    const i=dustIndex*3;
+    dustPositions[i]=p.x-1.4*Math.sin(angle)+offset*Math.cos(angle);
+    dustPositions[i+1]=.2;
+    dustPositions[i+2]=p.z-1.4*Math.cos(angle)-offset*Math.sin(angle);
+    dustLife[dustIndex]=.85;
+    dustIndex=(dustIndex+1)%dustLife.length;
+    dustDelay=.045;
+  }
+  for(let i=0;i<dustLife.length;i++){
+    dustLife[i]-=dt;
+    dustPositions[i*3+1]=dustLife[i]>0 ? dustPositions[i*3+1]+dt*.55 : -5;
+  }
+  dustGeometry.attributes.position.needsUpdate=true;
   birds.position.set(-10+Math.sin(visualTime*.17)*25,12+Math.cos(visualTime*.28)*2,12+Math.cos(visualTime*.17)*21);
   birds.rotation.y=-visualTime*.17;
   birds.children.forEach((bird,i)=>{
@@ -585,6 +644,10 @@ function updateHud(conditions) {
   let caption='';
   if(!state.driving){
     if(obj && proximity(obj).near)caption=`${(obj.key||'e').toUpperCase()} · ${obj.label}`;
+    else if(finish()&&gap(vec(player.root),locations.farm)<2.75&&!state.carry&&!state.cargo)caption='E · Harvest produce';
+    else if(finish()&&state.carry==='produce'&&gap(vec(player.root),locations.market)<2.75)caption='E · Supply the market';
+    else if(finish()&&state.carry==='produce'&&gap(vec(player.root),vec(truck.root))<3.4)caption='E · Load produce';
+    else if(finish()&&state.cargo==='produce'&&gap(vec(player.root),vec(truck.root))<3.4&&gap(vec(truck.root),locations.market)<8)caption='E · Unload produce';
     else if(gap(vec(player.root),vec(truck.root))<3.4)caption='V · Enter pickup';
     else if(gap(vec(player.root),locations.depot)<2.75)caption='E · Depot services';
     else if(state.scrap&&gap(vec(player.root),locations.recycle)<2.75)caption='E · Recycle scrap';

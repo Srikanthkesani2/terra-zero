@@ -6,7 +6,7 @@ export const defaultSettings = { graphics: 'high', music: .3, effects: .55, ambi
 export function newGame() {
   return { version: 1, money: 20, xp: 0, mission: 0, step: 0, recycled: [],
     litterIndex: null, carry: null, cargo: null, choice: null, player: [...locations.home],
-    truck: [...locations.truck], heading: Math.PI, cameraYaw: Math.PI, driving: false,
+    truck: [...locations.truck], heading: Math.PI, cameraYaw: 2.56, driving: false,
     fuel: 100, upgraded: false, scrap: false, world: makeWorld(), settings: { ...defaultSettings } };
 }
 export function saveGame(state, storage = globalThis.localStorage) {

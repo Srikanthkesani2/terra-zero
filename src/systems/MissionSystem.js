@@ -1,5 +1,5 @@
 export const locations = {
-  home: [-13, 19], truck: [-7, 18], depot: [-7, 12], recycle: [-15, 29],
+  home: [-12, 20.5], truck: [-7, 18], depot: [-7, 12], recycle: [-15, 29],
   garden: [-19, 13], pump: [12, 13], farm: [19, 24], market: [18, -11],
   bridge: [28, 0], power: [41, -15], park: [46, 15],
 };
