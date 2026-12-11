@@ -1,0 +1,27 @@
+TERRA ZERO 3.0 — Asset credits
+
+Resident
+- Clothed and decimated derivative of the MakeHuman hm08 base mesh, default
+  skeleton and default weights, released under CC0 1.0.
+- MakeHuman asset credits: Data Collection AB, Joel Palmius and Jonas Hauquier.
+- Source revision: a8bc2d54ff0ac92e78ff71431b1023eda42bf482.
+- https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+- License: https://creativecommons.org/publicdomain/zero/1.0/
+- Terra Zero adds clothing materials, cap geometry, a smaller rig, and
+  runtime poses and inverse kinematics.
+
+Fox
+- PixelMannen (model, CC0 1.0).
+- tomkranis (rig and animation, CC BY 4.0).
+- Asobo Studio and scurest (glTF conversion, CC BY 4.0).
+- Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/Fox
+- Licenses: https://creativecommons.org/publicdomain/zero/1.0/ and
+  https://creativecommons.org/licenses/by/4.0/
+- The distributed Fox GLB is unchanged. The game scales it and selects
+  available animation clips during play.
+
+Terra Zero originals
+- The motorcycle GLB, land and road textures, terrain, buildings, crop rows,
+  interface, remaining vehicle and animal geometry, effects and sound were
+  authored for this game. Essential assets are bundled in the build.
+- Three.js and Vite are MIT-licensed. Playwright is Apache-2.0 licensed.
