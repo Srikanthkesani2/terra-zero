@@ -1,6 +1,8 @@
 # TERRA ZERO — It Begins With You
 
-Start at home in Elder Creek with a yellow pickup, basic tools, and 20 credits. Clean the neighbourhood, restore its water supply, and use what you grow and earn to build a community. The campaign ends with a world overview and an outcome based on the health of the systems you built. You can keep exploring and making deliveries afterward.
+**The Living World Update** · Start Small. Earn. Build. Transform.
+
+Start with 20 credits, a trail motorcycle and a modest house in Elder Creek. Recycle waste, make deliveries for your neighbours, and invest your earnings in a farm and better vehicles. The eight-project campaign takes you from roadside cleanup to a powered future district. The world stays open for farming, fishing, driving and exploration afterward.
 
 ## Run locally
 
@@ -11,69 +13,54 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The game uses local browser storage for saves. Continue restores your world, current project, cargo, and the last saved position. Restarting requires confirmation.
+Open the address Vite prints, choose **Start New Game**, and follow the gold objective. You can skip the opening or continue an existing campaign. Version 1 saves migrate locally and retain campaign progress, money, cargo and the original pickup. New campaigns start on the motorcycle.
 
-## Play
+See [Controls](CONTROLS.md) for keyboard and mouse commands.
 
-| Control | Action |
-| --- | --- |
-| WASD or arrow keys | Walk, accelerate, brake/reverse, and steer |
-| Shift | Sprint |
-| Mouse drag / wheel | Orbit camera / zoom |
-| Space | Jump on foot / handbrake in the pickup |
-| E | Interact, carry, load, unload, harvest |
-| F | Perform the current work step |
-| V | Enter or exit the pickup |
-| C / R | Switch camera / recover the pickup |
-| J / M / I | Journal / map / inventory |
-| Q / T | Ripple Map / Future Lens |
-| Escape | Pause or close the current menu |
+## Make a living in Elder Creek
 
-Follow the gold ring. Pick up one piece of litter at a time, then return it to the recycling station. For construction, buy the requested bundle at the depot, carry it to the truck, and load it. Park within eight metres of the next project, exit, unload beside the truck, and walk the bundle to the work marker. The depot can refuel or upgrade a nearby pickup. You can also carry scrap from the depot to recycling for extra credits.
+- **Work.** Pick up one piece of litter at a time and carry it to recycling. Visit Mira near home or at Meadow Common to take a delivery. Rae keeps her parcel at the grocer.
+- **Invest.** Shops open from 06:00 to 21:00 in game time. Buy farm inputs, refuel, pay for vehicle service, or rent a pickup at Pine & Spoke Motors. The motorcycle carries small loads. Heavy campaign materials require a utility vehicle.
+- **Grow.** Prepare the allotment with a hoe or tractor. Plant one of six crops, water it, fertilize if needed, and sell the harvest to the grocer. Breadth and yield depend on crop choice, season and soil moisture. Animal feed and produce offer a second source of farm income.
+- **Explore.** Click the minimap to set a destination or a custom waypoint. The GPS prefers roads while driving and knows which bridges are open. Willow Footbridge is pedestrian-only. The Future Bridge opens a new development area.
+- **Help.** Build reputation through deliveries, infrastructure work and storm repairs. Reputation unlocks vehicle listings and reduces farm-input prices. Find Willow at the common to adopt a dog.
 
-The eight projects connect cleanup, a garden, a pump, a farm, a market, a bridge, renewable power, and the future district. Weather changes water availability, traction, and renewable energy output. The market only earns income while it has produce to sell. The Ripple Map shows the underlying conditions, and Future Lens simulates seven or thirty days with a copy of the current state. The final district can become a nature reserve or a commercial plaza.
-
-## Architecture
-
-| Module | Responsibility |
-| --- | --- |
-| `src/main.js` | Browser input, camera, movement, collision integration, HUD, and game loop |
-| `src/world/Valley.js` | Procedural scenery, entities, construction phases, obstacle geometry, and batching |
-| `src/systems/MissionSystem.js` | Ordered interactions, prerequisites, cargo, work and project rewards |
-| `src/systems/RippleEngine.js` | Fixed-step world simulation, weather, forecasts, and ending calculations |
-| `src/systems/SaveSystem.js` | Versioned browser persistence and settings |
-| `src/systems/AudioSystem.js` | Web Audio synthesis and independent volume controls |
+Clock and seasons run while you play. Day and night each last five real minutes, and spring, summer, monsoon and winter each last five minutes on a separate clock. Speed up both clocks in Settings for a demonstration. Menus pause the simulation.
 
 ## Verify and build
 
 ```sh
+npm ci
 npm test
 npm run build
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
-While preview is running, use `npx playwright install chromium` and `npm run test:browser`. Set `TERRA_CHROMIUM` to use an existing Chromium executable and `TERRA_SCREENSHOTS` to choose the output folder. The browser suite drives the character and pickup with keyboard input and uses positioned save checkpoints for later project interactions. The simulation suite checks crop growth, mission costs and dependencies, all three endings, forecast isolation, weather effects, and save decoding.
+Install Chromium with `npx playwright install chromium`, then run `npm run test:browser` while the preview server is running. Set `TERRA_CHROMIUM` to use an existing Chromium executable, `TERRA_TEST_URL` to use a different server, and `TERRA_SCREENSHOTS` to select the screenshots folder.
+
+See [Development and verification](DEVELOPMENT.md) for the implementation checklist and test scope.
 
 ## Deploy to itch.io
 
 1. Run `npm ci` and `npm run build`.
-2. Zip the **contents** of `dist` so `index.html` is at the archive root. On Linux or macOS, run `(cd dist && zip -r ../terra-zero-itch.zip .)`.
-3. Create an HTML game on itch.io, upload the ZIP, and mark it as playable in the browser. Enable fullscreen and use a landscape embed.
-4. Open the uploaded game and verify Start, keyboard focus, and Continue in the published embed.
+2. Zip the **contents** of `dist` so `index.html` is at the archive root. On Linux or macOS, use `(cd dist && zip -r ../terra-zero-2.0-itch.zip .)`.
+3. Upload the ZIP as an HTML game on itch.io, mark it as playable in the browser, and enable fullscreen.
+4. Check Start, keyboard focus and Continue in the embed. Saves belong to the browser origin.
 
 The build uses relative asset URLs and needs no backend.
 
 ## Asset credits
 
-World geometry, signage, terrain texture, interface, music, and effects are generated from this repository. No downloaded art, sound, or font files are included. Three.js and Vite are MIT-licensed, and Playwright is Apache-2.0 licensed. Their full license texts are included in the installed packages.
+The world, characters, vehicles, signs, textures and audio are procedural and generated from this repository. No external model, artwork, sound or font downloads are required. Three.js and Vite use the MIT license. Playwright uses Apache-2.0. License texts ship with their respective packages.
 
 ## Known limitations
 
-The game uses arcade vehicle physics and compact procedural environments. It has no traffic simulation, tire tracks, voiced narration, or controller support. Saves are local to the browser origin. Performance depends on WebGL hardware and graphics settings. The automated browser run exercises later interactions at checkpoints. A manually timed end-to-end drive and testing on student laptops remain outstanding.
+Driving is arcade physics. The update includes fishing, drift scoring, delivery and pet rescue. It omits defensive combat, police chases, advanced traffic, detailed interiors, sports minigames and vehicle customization. The farm uses one managed allotment alongside campaign crops and has a simplified livestock loop. NPCs use local schedules and short waypoint movement. Visuals use procedural geometry with no voiced narration. Only software-rendered browser measurements are available, so ordinary laptop performance still needs hardware testing.
 
-## Jury demo
+## Jury demonstration
 
-1. Start at the sunrise overview, introduce the 20-credit starting balance, and recycle one object. Open the Ripple Map to show the pollution change.
-2. Show a prepared garden or pump checkpoint. Carry a bundle to the yellow pickup, drive it to the work site, and complete the final work step on foot.
-3. Cross the completed bridge, show the powered future district, and compare seven- and thirty-day outcomes in Future Lens.
-4. Open the campaign outcome and connect the first cleanup to the water, farm, market, and infrastructure it helped unlock.
+1. Start a fresh campaign, point out the 20 credits and motorcycle, then recycle one piece of litter. Show the immediate financial change.
+2. Open the full-screen map, pin the grocer, and show the route on the minimap. Deliver Mira’s parcel and show the reputation increase.
+3. Prepare, plant and water the allotment. Use the demo clock to reach harvest and show the sale in Financial History.
+4. Load a construction bundle into a rented pickup. Compare GPS access before and after the Future Bridge opens.
+5. Show a winter night, the powered district and the Future Lens. Explain how infrastructure and farm sales helped fund the final development.

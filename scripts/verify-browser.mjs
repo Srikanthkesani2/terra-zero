@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { newGame } from '../src/systems/SaveSystem.js';
+import { heavyCargo, newVehicle } from '../src/systems/VehicleSystem.js';
+import { points } from '../src/world/Layout.js';
 import { missions, locations, litter } from '../src/systems/MissionSystem.js';
 
 const browser=await chromium.launch({executablePath:process.env.TERRA_CHROMIUM,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -71,6 +73,103 @@ try{
   assert.ok((await saved()).player[1]>=16.85,'the house blocks walking into its footprint');
   console.log('Browser movement, orbit, house collision, enter, drive, brake and exit passed');
 
+  const mapBefore=await saved();
+  await page.getByRole('button',{name:'Open world map'}).click();
+  await page.getByRole('heading',{name:'World map'}).waitFor();
+  const canvas=page.getByLabel('Interactive map of Elder Creek');
+  const bounds=await canvas.boundingBox();
+  const scale=Math.min(bounds.width,bounds.height)/178;
+  const target=points.fuel.position;
+  await canvas.click({position:{x:bounds.width/2+target[0]*scale,y:bounds.height/2+target[1]*scale}});
+  await page.getByRole('status').filter({hasText:'Route to Creek Fuel'}).waitFor();
+  assert.equal((await saved()).waypoint.name,points.fuel.name);
+  assert.ok((await saved()).world.time-mapBefore.world.time<2);
+  await shot('05-interactive-map');
+  await page.keyboard.press('m');
+  await page.locator('#overlay').waitFor({state:'hidden'});
+
+  await place(newGame(),points.outfitters.position);
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Rent Utility pickup'}).click();
+  const rented=await saved();
+  assert.equal(rented.vehicle,'truck');
+  assert.equal(rented.vehicles.truck.rented,true);
+  assert.equal(rented.money,14);
+
+  await place(newGame(),[-18,21]);
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Accept delivery'}).click();
+  let delivery=await saved();
+  await place(delivery,points.grocer.position);
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Collect Mira’s parcel'}).click();
+  delivery=await saved();
+  await place(delivery,[-18,21]);
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Hand over parcel'}).click();
+  delivery=await saved();
+  assert.equal(delivery.money,36);
+  assert.equal(delivery.community.reputation,3);
+
+  await place(newGame(),points.allotment.position);
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Prepare soil with hoe'}).click();
+  await page.getByRole('button',{name:/Wheat/}).click();
+  await page.getByRole('button',{name:'Water crop'}).click();
+  let farm=await saved();
+  assert.equal(farm.community.plot.crop,'wheat');
+  assert.ok(farm.community.plot.moisture>=64);
+  farm.community.plot.growth=100;
+  await place(farm,points.allotment.position);
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Harvest',exact:true}).click();
+  farm=await saved();
+  assert.equal(farm.community.produce.wheat,6);
+  await place(farm,points.grocer.position);
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Sell all produce'}).click();
+  farm=await saved();
+  assert.equal(farm.money,33);
+
+  const dark=newGame();
+  dark.world.time=360;
+  dark.world.seasonTime=970;
+  await place(dark,[15,-43], [19,-44]);
+  await page.locator('#season').filter({hasText:'Winter'}).waitFor();
+  await shot('06-winter-night');
+  console.log('Map, waypoint persistence, dealership rental, grocery contract and farming UI passed');
+
+  for(const [road,z] of [[false,5],[true,0]]){
+    const checkpoint=newGame();
+    checkpoint.world.road=road;
+    checkpoint.heading=Math.PI/2;
+    await place(checkpoint,[26,z],[28.5,z]);
+    assert.equal((await press('v')).driving,true);
+    await page.keyboard.down('w');
+    await page.waitForTimeout(3000);
+    await page.keyboard.up('w');
+    const crossed=(await saved()).truck[0];
+    assert.ok(road?crossed>39:crossed<31.5,`bridge access road=${road}, x=${crossed}`);
+    if(road)await shot('07-bridge-crossing');
+  }
+
+  const drift=newGame();
+  drift.vehicle='truck';
+  drift.vehicles.truck=newVehicle('truck');
+  drift.heading=Math.PI/2;
+  await place(drift,[-60,-25],[-58,-24]);
+  assert.equal((await press('v')).driving,true);
+  await page.keyboard.down('w');
+  await page.waitForTimeout(1550);
+  await page.keyboard.down('a');
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(1600);
+  await page.keyboard.up('Space');
+  await page.keyboard.up('a');
+  await page.keyboard.up('w');
+  await page.locator('#drift').filter({hasText:/Drift [1-9]/}).waitFor({timeout:8000});
+  console.log('Physical water barrier, restored bridge crossing and four-wheel drift scoring passed');
+
   let campaign=newGame();
   for(const [index,point] of litter.entries()){
     await place(campaign,point);
@@ -86,6 +185,11 @@ try{
     const mission=campaign.mission;
     const step=missions[mission].steps[campaign.step];
     const pos=locations[step.where]||locations.depot;
+    if(step.type==='load'&&heavyCargo.has(step.item)&&campaign.vehicle==='bike'){
+      campaign.vehicle='truck';
+      campaign.vehicles.truck=newVehicle('truck');
+      campaign.money-=6;
+    }
     const t=step.type==='load'||step.type==='unload'?[pos[0]+2.6,pos[1]]:campaign.truck;
     if(step.type==='harvest')campaign.world.crop=92;
     await place(campaign,pos,t);
@@ -130,11 +234,18 @@ try{
   console.log('Browser campaign actions at positioned checkpoints, Future Lens isolation, pause, save, continue and restart passed without console errors');
   const sample = await page.evaluate(async()=>{
     const raf=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-    const first=await raf();let current=first,count=0;
-    while(current-first<1500){current=await raf();count++;}
-    return count*1000/(current-first);
+    const first=await raf();
+    let current=first;
+    const spans=[];
+    while(current-first<3500){
+      const next=await raf();
+      spans.push(next-current);
+      current=next;
+    }
+    spans.sort((a,b)=>a-b);
+    return {fps:spans.length*1000/(current-first),median:spans[Math.floor(spans.length/2)],p95:spans[Math.floor(spans.length*.95)]};
   });
-  console.log('Headless SwiftShader frame rate:',sample.toFixed(1),'FPS at 1000×650');
+  console.log('Headless SwiftShader frame rate:',sample.fps.toFixed(1),'FPS at 1000×650 · median',sample.median.toFixed(1),'ms · p95',sample.p95.toFixed(1),'ms');
   console.log('Screenshots saved to',out);
 }finally{
   await browser.close();
