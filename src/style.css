@@ -1,1 +1,57 @@
-*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#172b28;color:#f4f6e9;font:15px system-ui}canvas{display:block}#hud,#controls,#toast{position:fixed;z-index:2;background:#10251de8;border:1px solid #779b76;border-radius:14px;padding:16px;pointer-events:none}#hud{top:20px;left:20px;max-width:340px}h1{margin:0;letter-spacing:5px;font-size:24px}small{color:#a8d9a0;letter-spacing:3px}#mission{color:#ffe0a0}#controls{bottom:20px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}#toast{top:20px;right:20px;max-width:300px;display:none}#hint{color:#b7ef9b}
+:root{color-scheme:dark;font:16px/1.45 system-ui,sans-serif;color:#fff8e7;background:#253a35;--gold:#f1c879;--muted:#c1cbbd;--glass:#142722ed;--line:#e1e6c83c}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden}
+[hidden]{display:none!important}
+#game,#game canvas,#hud,#overlay{position:fixed;inset:0;width:100%;height:100%}
+#game canvas{display:block;touch-action:none;cursor:grab}
+#game canvas:active{cursor:grabbing}
+#hud{pointer-events:none;filter:drop-shadow(0 2px 6px #10271c83)}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:#e8ebc910;border-radius:5px;padding:.58rem .9rem;text-align:left}
+button:hover,button:focus-visible{border-color:var(--gold);background:#e6c67b25;outline:none}
+button:disabled{opacity:.42;cursor:default}
+h1,h2,p{margin:0}
+.brand,.objective,.vitals,.pause,#compass,#prompt,#toast,.minimap,.world-health,#vehicle,nav{position:absolute}
+.brand{left:26px;top:22px;display:flex;gap:10px;align-items:center;font-size:17px;font-weight:850;letter-spacing:.16em;text-shadow:0 1px 8px #102922}
+.emblem{color:var(--gold);font-size:29px}.brand small{display:block;font-size:9px;letter-spacing:.28em;color:#f3dfae}
+.objective,.vitals,.world-health,#vehicle,.minimap,#prompt,#toast{background:var(--glass);border:1px solid var(--line);border-radius:7px;padding:12px 15px}
+.objective{top:83px;left:25px;width:min(315px,45vw);border-left:3px solid var(--gold)}
+.eyebrow{font-size:11px;letter-spacing:.22em;font-weight:750;color:var(--gold);text-transform:uppercase}
+.objective h2{font-size:20px;margin:4px 0}
+.objective p{font-size:14px;color:#f7f1db}
+.objective small{color:var(--muted);font-size:12px}
+.progress{height:3px;background:#faf0ca31;margin:10px 0 4px}.progress i{display:block;height:100%;background:var(--gold);transition:width .25s}
+.vitals{top:24px;right:77px;min-width:165px;display:grid;gap:3px;font-size:13px}
+.vitals strong{font-size:15px}.vital-row{display:flex;gap:13px;padding-top:5px;border-top:1px solid var(--line)}
+.vitals b,.world-health b{color:var(--gold)}
+.pause{pointer-events:auto;right:24px;top:24px;background:var(--glass)}
+#compass{top:27px;left:50%;transform:translateX(-50%);font-weight:750;letter-spacing:.18em;font-size:12px;background:#162920a8;padding:5px 15px;border-radius:4px}
+.minimap{bottom:64px;left:25px;padding:5px 6px;text-align:center}
+.minimap canvas{display:block;width:128px;height:128px;border-radius:4px}.minimap small{font-size:9px;letter-spacing:.18em;color:#e1d7ac}
+.world-health{bottom:24px;right:24px;font-size:10px;letter-spacing:.12em;display:flex;gap:18px}
+#vehicle{bottom:68px;right:24px;min-width:134px;font-size:12px}
+#speed{font-size:33px;font-weight:750;margin-right:5px;font-variant-numeric:tabular-nums}
+#prompt,#toast{left:50%;transform:translateX(-50%);text-align:center;max-width:85vw}
+#prompt{bottom:116px;font-weight:650;color:#ffedbf}#toast{top:13%;color:#fff4cd}
+nav{left:25px;bottom:22px;display:flex;gap:6px;pointer-events:auto}
+nav button{font-size:12px;background:var(--glass);padding:6px 9px}
+kbd{font:inherit;border:1px solid var(--line);color:var(--gold);border-radius:3px;padding:0 4px;margin-right:4px}
+#overlay{display:flex;align-items:center;justify-content:center;background:#13231c78;overflow:auto;padding:25px}
+#overlay[data-view="title"]{justify-content:flex-start;background:linear-gradient(90deg,#152820f7 4%,#192c22df 29%,#15282039 65%,transparent)}
+#overlay[data-view="intro"]{align-items:flex-end;justify-content:flex-start;background:linear-gradient(0deg,#11241be8,transparent 65%)}
+#panel{width:min(560px,100%);max-height:100%;overflow:auto;padding:27px 30px;background:#142822f5;border:1px solid var(--line);border-radius:11px;box-shadow:0 16px 85px #0e1c16a8}
+#overlay[data-view="title"] #panel,#overlay[data-view="intro"] #panel{background:none;border:0;box-shadow:none;margin-left:clamp(2px,6vw,90px)}
+#overlay[data-view="title"] h1{font-size:clamp(58px,8vw,120px);letter-spacing:-.09em;line-height:.82;font-weight:950;text-shadow:0 5px 32px #0f211e;padding-bottom:10px}
+.subtitle{font-family:Georgia,serif;font-size:clamp(23px,3vw,36px);color:#ffe0a3;margin:7px 0 30px}
+#panel h2{font-size:clamp(25px,4vw,40px);letter-spacing:-.04em;line-height:1.12;margin-bottom:12px}
+#panel p,#panel ul,#panel ol{color:#d7ddcc;margin:9px 0 15px}
+.stack{display:grid;gap:7px;margin:17px 0 0}.stack button{width:100%}
+.title-actions{max-width:240px}.primary{background:#e8c077;color:#1c2b21;font-weight:800;border-color:#efd199}.primary:hover,.primary:focus-visible{background:#ffe2a6}
+.panel-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:15px}
+.metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:8px;margin:13px 0}
+.metric-grid div{padding:8px 10px;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:12px}
+.metric-grid strong{display:block;color:#f5d490;font-size:22px}
+#panel label{display:flex;justify-content:space-between;align-items:center;gap:15px;margin:10px 0}
+#panel canvas{width:min(330px,100%);display:block;margin:10px auto;border:1px solid var(--line);border-radius:5px}
+.conditions{font-size:13px}.selected{border-color:var(--gold);color:var(--gold)}
+@media(max-width:700px){.minimap{display:none}.world-health{bottom:60px}.vitals{right:60px}.pause{right:10px}#compass{display:none}nav{left:12px;bottom:12px}.objective{left:12px}.brand{left:12px}.world-health,#vehicle{right:12px}#vehicle{bottom:100px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
