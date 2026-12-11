@@ -482,7 +482,7 @@ export function buildValley(scene) {
   box(market,0x886d48,2, .5,.4,1,1,.75);
   const bridge=group(scene,35,0,0);
   const bridgeBase=group(bridge);
-  for(const x of [-3,0,3])box(bridgeBase,0x605646,x,.14,0,.62,.65,6);
+  for(const x of [-3,0,3])box(bridgeBase,0x605646,x,-.205,0,.62,.62,6);
   function bridgeSurface(parent,width,paint){
     const geo=new THREE.PlaneGeometry(10,width,10,1);
     geo.rotateX(-Math.PI/2);
