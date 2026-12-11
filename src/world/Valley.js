@@ -567,7 +567,7 @@ export function buildValley(scene) {
   scene.add(marker);
   const coldTint=new THREE.Color();
   const tintTarget=new THREE.Color();
-  let elapsed=0;
+  let elapsed=0, previousWorld;
   function update(state, world, time, conditions, night, community=state.community, focus=[0,0]) {
     const progress=(mission,step)=>state.mission>mission||(state.mission===mission&&state.step>=step);
     scraps.forEach((obj,i)=>{obj.visible=!state.recycled.includes(i)&&state.litterIndex!==i;});
@@ -616,11 +616,12 @@ export function buildValley(scene) {
     for(const frost of snowRoofs)frost.visible=winter>.35;
     material(0x4d7447).color.setHex(0x4d7447).lerp(tintTarget.setHex(0xc9d7d2),winter*.79);
     grass.material.color.setHex(0x829840).lerp(tintTarget.setHex(0xc7d5c9),winter*.74);
-    riverWater.scale.y=1+conditions.rain*.12;
+    riverWater.scale.y=.046*(1+conditions.rain*.12);
     water.color.setHSL(.52,.39,.40+Math.sin(time*.62)*.045);
     tintTarget.setHex({Spring:0xcfe0b0,Summer:0xe1cda3,Monsoon:0xb5c8a5,Winter:0xf3f7ec}[currentSeason.name]);
     if(winter>.16)tintTarget.lerp(coldTint.setHex(0xf9fbff),winter*.25);
-    terrain.color.lerp(tintTarget,.018);
+    if(world!==previousWorld){terrain.color.copy(tintTarget);previousWorld=world;}
+    else terrain.color.lerp(tintTarget,.018);
     terrain.normalScale.setScalar(winter>.4?.24:.46);
     riverWater.position.y=.018+Math.sin(time*.55)*.003+conditions.rain*.004;
     if(time-elapsed<.19)return;

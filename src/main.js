@@ -106,6 +106,9 @@ rainGeometry.setAttribute('position',new THREE.BufferAttribute(particles,3));
 const rain = new THREE.LineSegments(rainGeometry,new THREE.LineBasicMaterial({color:0xc7deea,transparent:true,opacity:.46}));
 rain.frustumCulled = false;
 scene.add(rain);
+const snowFlakes=new THREE.Points(rainGeometry,new THREE.PointsMaterial({color:0xf1f8ff,size:.088,transparent:true,opacity:.82,depthWrite:false}));
+snowFlakes.frustumCulled=false;
+scene.add(snowFlakes);
 const dustPositions = new Float32Array(33*3);
 const dustLife = new Float32Array(33);
 const dustGeometry = new THREE.BufferGeometry();
@@ -484,7 +487,7 @@ function nearbyInteraction(p){
   if(gap(p,bench)<1.93)return {bench:true,label:'Sit on the bench'};
   const dog=population.wildlife[0];
   if(gap(p,dog.position)<2.5)return {dog,label:state.community.pet?'Give your dog a command':'Help the stray dog'};
-  const resident=population.people.find(person=>gap(p,person.at)<2.5);
+  const resident=population.people.find(person=>!person.sleeping&&gap(p,person.at)<2.5);
   if(resident)return {resident,label:'Talk to '+resident.name};
   return null;
 }
@@ -1355,12 +1358,13 @@ function atmosphere(world,conditions,dt){
   scout.set(-36*Math.cos(hour(world)/24*Math.PI*2),24+sunlightAmount*32,24);
   sun.position.copy(sun.target.position).add(scout);
   const snow=conditions.name==='Snow';
-  rain.visible=conditions.rain>.5||snow;
+  rain.visible=conditions.rain>.5&&!snow;
+  snowFlakes.visible=snow;
   const activeParticles=state.settings.graphics==='low'?88:260;
   rainGeometry.setDrawRange(0,activeParticles*2);
   rain.material.opacity=snow?.69:.46;
   rain.material.color.setHex(snow?0xf1f8ff:0xc7deea);
-  if(rain.visible){
+  if(rain.visible||snowFlakes.visible){
     for(let i=0;i<activeParticles*6;i+=6){
       if(particles[i+1]<=.1 || Math.abs(particles[i]-focus.x)>20 || Math.abs(particles[i+2]-focus.z)>20){
         particles[i]=focus.x+(Math.random()-.5)*32;

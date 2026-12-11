@@ -1,33 +1,31 @@
-# TERRA ZERO — It Begins With You
+# TERRA ZERO 3.0 — Countryside Edition
 
-**The Living World Update** · Start Small. Earn. Build. Transform.
+**It Begins With You**
 
-Start with 20 credits, a trail motorcycle and a modest house in Elder Creek. Recycle waste, make deliveries for your neighbours, and invest your earnings in a farm and better vehicles. The eight-project campaign takes you from roadside cleanup to a powered future district. The world stays open for farming, fishing, driving and exploration afterward.
+Start with 20 credits, a motorcycle and a modest house. Earn money through the neighbourhood cleanup, deliveries, or farming. Reinvest in tools and vehicles, restore the Future Bridge and build the community through the original eight-project campaign.
 
 ## Run locally
 
-Use Node.js 22.12 or newer and a desktop browser with WebGL 2.
+Use Node.js 22.12 or newer and a modern desktop browser with WebGL 2.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the address Vite prints, choose **Start New Game**, and follow the gold objective. You can skip the opening or continue an existing campaign. Version 1 saves migrate locally and retain campaign progress, money, cargo and the original pickup. New campaigns start on the motorcycle.
+Open the address printed by Vite. Version 1 and 2 saves retain progress and vehicles. Old planted fields acquire corresponding planted strips on load. **Settings** shows the game version and Git revision captured at build time.
 
-See [Controls](CONTROLS.md) for keyboard and mouse commands.
+## Work in Elder Creek
 
-## Make a living in Elder Creek
+- **Ride and drive.** Walk to the open side of a vehicle, then press **V**. The controls become active when the rider or driver is seated. Stop before dismounting. Use a utility vehicle for heavy campaign cargo.
+- **Farm by hand.** At the allotment, **F** uses the appropriate tool for the current stage. **E** opens seed choices and other local actions. Buy seed stock at Meadow Farm Supply, water or fertilize the crop, and sell its produce at Creekside Grocer.
+- **Work with a tractor.** Press **B** to cycle the plough, seeder and harvester. Hold **F** while driving across the field to lower the current attachment. Its path determines which strips change. The seeder needs a filled hopper, and the harvester needs ripe crops.
+- **Explore.** Click the minimap or press **M**. Search for a shop, landmark or bridge, then choose a destination to start GPS. Cedar Hollow and the raised Pine Ridge trail extend the existing valley. Willow Footbridge is pedestrian-only.
+- **Help the community.** Deliver Mira’s parcel, assist after storms, adopt Willow, or ask at the community station about the missing market parcel. Reporting the runner is a peaceful way to recover it.
 
-- **Work.** Pick up one piece of litter at a time and carry it to recycling. Visit Mira near home or at Meadow Common to take a delivery. Rae keeps her parcel at the grocer.
-- **Invest.** Shops open from 06:00 to 21:00 in game time. Buy farm inputs, refuel, pay for vehicle service, or rent a pickup at Pine & Spoke Motors. The motorcycle carries small loads. Heavy campaign materials require a utility vehicle.
-- **Grow.** Prepare the allotment with a hoe or tractor. Plant one of six crops, water it, fertilize if needed, and sell the harvest to the grocer. Breadth and yield depend on crop choice, season and soil moisture. Animal feed and produce offer a second source of farm income.
-- **Explore.** Click the minimap to set a destination or a custom waypoint. The GPS prefers roads while driving and knows which bridges are open. Willow Footbridge is pedestrian-only. The Future Bridge opens a new development area.
-- **Help.** Build reputation through deliveries, infrastructure work and storm repairs. Reputation unlocks vehicle listings and reduces farm-input prices. Find Willow at the common to adopt a dog.
+Default daytime, nighttime and each season last 300 active gameplay seconds. Settings offers 4× and 12× demo speeds. Menus and hidden tabs pause the clocks.
 
-Clock and seasons run while you play. Day and night each last five real minutes, and spring, summer, monsoon and winter each last five minutes on a separate clock. Speed up both clocks in Settings for a demonstration. Menus pause the simulation.
-
-## Verify and build
+## Verify and deploy
 
 ```sh
 npm ci
@@ -36,31 +34,15 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
-Install Chromium with `npx playwright install chromium`, then run `npm run test:browser` while the preview server is running. Set `TERRA_CHROMIUM` to use an existing Chromium executable, `TERRA_TEST_URL` to use a different server, and `TERRA_SCREENSHOTS` to select the screenshots folder.
+Install Chromium with `npx playwright install chromium`. While the preview server is running, use `npm run test:browser` and `npm run test:immersion`. Set `TERRA_CHROMIUM` for an existing Chromium binary, `TERRA_TEST_URL` for another server and `TERRA_SCREENSHOTS` for a screenshot folder. The immersion suite also writes MP4 clips when `TERRA_RECORD=1` and FFmpeg are available.
 
-See [Development and verification](DEVELOPMENT.md) for the implementation checklist and test scope.
+For itch.io, zip the **contents** of `dist` so `index.html` is at the archive root, then upload it as an HTML game. Set the project to play in the browser and enable fullscreen. Asset URLs are relative so the same build also works in a subdirectory. Saves are local to the browser origin.
 
-## Deploy to itch.io
+[Controls](CONTROLS.md) · [Implementation, tests and limitations](DEVELOPMENT.md) · [Asset credits and licenses](public/asset-credits.txt)
 
-1. Run `npm ci` and `npm run build`.
-2. Zip the **contents** of `dist` so `index.html` is at the archive root. On Linux or macOS, use `(cd dist && zip -r ../terra-zero-2.0-itch.zip .)`.
-3. Upload the ZIP as an HTML game on itch.io, mark it as playable in the browser, and enable fullscreen.
-4. Check Start, keyboard focus and Continue in the embed. Saves belong to the browser origin.
+## Jury demo
 
-The build uses relative asset URLs and needs no backend.
-
-## Asset credits
-
-The world, characters, vehicles, signs, textures and audio are procedural and generated from this repository. No external model, artwork, sound or font downloads are required. Three.js and Vite use the MIT license. Playwright uses Apache-2.0. License texts ship with their respective packages.
-
-## Known limitations
-
-Driving is arcade physics. The update includes fishing, drift scoring, delivery and pet rescue. It omits defensive combat, police chases, advanced traffic, detailed interiors, sports minigames and vehicle customization. The farm uses one managed allotment alongside campaign crops and has a simplified livestock loop. NPCs use local schedules and short waypoint movement. Visuals use procedural geometry with no voiced narration. Only software-rendered browser measurements are available, so ordinary laptop performance still needs hardware testing.
-
-## Jury demonstration
-
-1. Start a fresh campaign, point out the 20 credits and motorcycle, then recycle one piece of litter. Show the immediate financial change.
-2. Open the full-screen map, pin the grocer, and show the route on the minimap. Deliver Mira’s parcel and show the reputation increase.
-3. Prepare, plant and water the allotment. Use the demo clock to reach harvest and show the sale in Financial History.
-4. Load a construction bundle into a rented pickup. Compare GPS access before and after the Future Bridge opens.
-5. Show a winter night, the powered district and the Future Lens. Explain how infrastructure and farm sales helped fund the final development.
+1. At the starting house, approach the motorcycle from the side, mount and orbit the camera. Accelerate into a turn to show the rider leaning with it.
+2. At the allotment, drive a tractor with its plough lowered. Walk over to the newly tilled strips, show the seed and watering interactions, then sell the harvest.
+3. Use the map to find a shop, then show the blocked Future Bridge and cross it after restoration. Switch from daytime rain to a snowy night using the demo clock.
+4. Show the rebuilt district, the Ripple Map and Future Lens. Connect the visible changes to the campaign’s cleanup, farm income and infrastructure work.

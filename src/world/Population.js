@@ -113,6 +113,7 @@ export function makePopulation(scene,blocks) {
     for(const person of people){
       const active=hours>=7+person.i%7*.20&&hours<19+(person.i%5)*.26&&weather.rain<1.3;
       const base=active?person.work:person.home;
+      person.sleeping=(hours>=21||hours<6)&&gap(person.at,person.home)<.65;
       person.activity=active?(roles[person.role]||'Out in the neighbourhood'):weather.rain>1.2?'Sheltering':'At home';
       if(!kept.has(person)){
         if(person.model)person.model.root.visible=false;
@@ -123,7 +124,7 @@ export function makePopulation(scene,blocks) {
         person.model=makeResident(scene,{scale:.86+(person.i%6)*.024,distant:true,tint:tints[person.i%tints.length],skin:skins[person.i%3]});
       }
       const {root}=person.model;
-      root.visible=true;
+      root.visible=!person.sleeping;
       const seated=active&&gap(person.at,base)<.45&&person.i%9===0&&person.id!=='mira';
       if(newRoute&&person.replanAt<=time)newRoute=false;
       else if(person.replanAt<=time)person.replanAt=time+.29;

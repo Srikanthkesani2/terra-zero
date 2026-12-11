@@ -2,23 +2,25 @@
 
 | Input | Action |
 | --- | --- |
-| WASD or arrows | Walk, steer, accelerate, or reverse |
-| Shift | Sprint |
+| WASD or arrows | Walk, steer, accelerate or reverse |
+| Shift / Ctrl | Sprint / crouch on foot |
 | Mouse drag / wheel | Orbit / zoom the camera |
-| SPACE | Jump on foot or handbrake while driving |
-| E | Interact, talk, shop, load cargo or fish |
-| F | Work at the objective or use the current allotment tool |
-| F while driving a tractor over the allotment | Lower the plough and prepare soil |
-| V | Mount or enter the nearest vehicle, or dismount after braking |
-| H | Horn |
-| C | Change camera |
-| R / Shift + R | Recover the selected vehicle / return yourself home on foot |
-| M or click the minimap | Open the world map |
+| Space | Jump on foot or handbrake while driving |
+| E | Interact, talk, open doors, shop, transfer cargo or fish |
+| F | Use the current hand tool or perform campaign work |
+| V | Mount or enter from the open side, or exit after stopping |
+| B / hold F in a tractor | Select / lower the field attachment |
+| Z / X while driving | Left / right motorcycle signal |
+| H / C | Horn / change camera |
+| R / Shift + R | Recover the selected vehicle / return home on foot |
+| M or click the minimap | World map and GPS |
+| G / L | Garage / financial history |
 | J / I | Journal / inventory |
-| G / L | Vehicle garage / financial history |
-| Q / T | Ripple Map and development metrics / Future Lens |
-| Escape | Pause or close a panel |
+| Q / T | Ripple Map / Future Lens |
+| Escape | Pause or close the current panel |
 
-On the full-screen map, drag to pan, scroll to zoom, and click a destination or open ground to set a waypoint. The destination list is keyboard accessible. Press M or Escape to close the map.
+During the market parcel confrontation, use **E** to ask for help. The other controls apply only during that encounter. **Left-click** defends, **right-click** blocks and **X** dodges.
 
-To drift, drive a four-wheel utility vehicle into the quarry. Steer while holding the handbrake at speed. Countersteer, then release the brake to bank the score. The motorcycle leans while turning.
+On the map, drag to pan, scroll to zoom and click to set a waypoint. The search field filters destinations by name or category. Press **M** or **Escape** to close the map.
+
+To drift, bring a suitable four-wheel vehicle to the quarry. Turn under throttle with the handbrake held, then countersteer and release the brake to bank the score.
