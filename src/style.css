@@ -79,3 +79,5 @@ kbd{font:inherit;border:1px solid var(--line);color:var(--gold);border-radius:3p
 .shop-list button{display:flex;justify-content:space-between}
 .shop-list small{color:var(--gold)}
 @media(max-width:680px){.map-layout{grid-template-columns:minmax(0,1fr) 142px}.map-tools{font-size:12px}#overlay[data-view="map"]{padding:6px}#overlay[data-view="map"] #panel{padding:8px}}
+.build-id{color:#d6dcca;font-size:13px}
+#map-search{background:#263a32;color:#f2e6cc;border:1px solid #718574;border-radius:4px;padding:7px;width:100%}

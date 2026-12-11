@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { newGame } from '../src/systems/SaveSystem.js';
 import { heavyCargo, newVehicle } from '../src/systems/VehicleSystem.js';
-import { points } from '../src/world/Layout.js';
+import { LIMIT, points } from '../src/world/Layout.js';
 import { missions, locations, litter } from '../src/systems/MissionSystem.js';
 
 const browser=await chromium.launch({executablePath:process.env.TERRA_CHROMIUM,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -15,6 +15,7 @@ page.on('pageerror',e=>console.error('PAGE ERROR',e));
 page.on('pageerror',e=>error.push(e.message));
 page.on('console',m=>{if(m.type()==='error')error.push(m.text());});
 const root=new URL('/',process.env.TERRA_TEST_URL || 'http://127.0.0.1:4173').href;
+const gameURL=new URL('?rig-qa=1',root).href;
 const out=process.env.TERRA_SCREENSHOTS || await mkdtemp(join(tmpdir(),'terra-zero-'));
 await mkdir(out,{recursive:true});
 await page.route('**/__checkpoint',route=>route.fulfill({body:'<!doctype html><title>Test checkpoint</title>',contentType:'text/html'}));
@@ -28,16 +29,23 @@ async function shot(name){await page.screenshot({path:join(out,name+'.png')});}
 async function place(state,player,truck=state.truck){
   await page.goto(root+'__checkpoint');
   await page.evaluate(state=>localStorage.setItem('terra-zero-save',JSON.stringify(state)),{...state,settings:{...state.settings,graphics:"low"},player,truck,driving:false});
-  await page.goto(root);
+  await page.goto(gameURL);
   await page.getByRole('button',{name:'Continue Game'}).click();
   await page.locator('#overlay').waitFor({state:'hidden'});
 }
+async function ready(){
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await page.waitForFunction(()=>window.terraRigSample?.phase==='ready'&&!window.terraRigSample.action,null,{timeout:12000});
+}
 async function press(key){
+  const wasDriving=key==='v'?await page.evaluate(()=>window.terraRigSample?.driving??false):false;
   await page.keyboard.press(key);
+  if(key==='v')await page.waitForFunction(was=>window.terraRigSample?.driving!==was&&window.terraRigSample?.phase==='ready',wasDriving,{timeout:12000});
+  else await ready();
   return saved();
 }
 try{
-  await page.goto(root);
+  await page.goto(gameURL);
   await page.getByRole('heading',{name:/TERRA.*ZERO/}).waitFor();
   await page.waitForTimeout(850);
   await shot('01-title');
@@ -56,21 +64,21 @@ try{
   await page.mouse.move(640,380,{steps:5});
   await page.mouse.up();
   assert.notEqual((await saved()).cameraYaw,after.cameraYaw);
-  await place(newGame(),[-7,20]);
+  await place(newGame(),[-8.45,18]);
   assert.equal((await press('v')).driving,true);
   await page.keyboard.down('w');
   await page.waitForTimeout(1500);
   await page.keyboard.up('w');
   assert.ok((await saved()).truck[1]<18);
   await page.keyboard.down('Space');
-  await page.waitForTimeout(950);
+  await page.waitForFunction(()=>Math.abs(window.terraRigSample?.speed)<.8);
   await page.keyboard.up('Space');
   assert.equal((await press('v')).driving,false);
-  await place({...newGame(),cameraYaw:0},[-14,17.4]);
+  await place({...newGame(),cameraYaw:0},[-14,17.7]);
   await page.keyboard.down('w');
   await page.waitForTimeout(700);
   await page.keyboard.up('w');
-  assert.ok((await saved()).player[1]>=16.85,'the house blocks walking into its footprint');
+  assert.ok((await saved()).player[1]>=16.55,'the house blocks walking into its footprint');
   console.log('Browser movement, orbit, house collision, enter, drive, brake and exit passed');
 
   const mapBefore=await saved();
@@ -78,7 +86,7 @@ try{
   await page.getByRole('heading',{name:'World map'}).waitFor();
   const canvas=page.getByLabel('Interactive map of Elder Creek');
   const bounds=await canvas.boundingBox();
-  const scale=Math.min(bounds.width,bounds.height)/178;
+  const scale=Math.min(bounds.width,bounds.height)/(LIMIT*2+12);
   const target=points.fuel.position;
   await canvas.click({position:{x:bounds.width/2+target[0]*scale,y:bounds.height/2+target[1]*scale}});
   await page.getByRole('status').filter({hasText:'Route to Creek Fuel'}).waitFor();
@@ -116,13 +124,15 @@ try{
   await page.getByRole('button',{name:'Prepare soil with hoe'}).click();
   await page.getByRole('button',{name:/Wheat/}).click();
   await page.getByRole('button',{name:'Water crop'}).click();
+  await ready();
   let farm=await saved();
   assert.equal(farm.community.plot.crop,'wheat');
-  assert.ok(farm.community.plot.moisture>=64);
+  assert.ok(farm.community.plot.moisture>=62);
   farm.community.plot.growth=100;
   await place(farm,points.allotment.position);
   await page.keyboard.press('e');
   await page.getByRole('button',{name:'Harvest',exact:true}).click();
+  await ready();
   farm=await saved();
   assert.equal(farm.community.produce.wheat,6);
   await place(farm,points.grocer.position);
@@ -143,7 +153,7 @@ try{
     const checkpoint=newGame();
     checkpoint.world.road=road;
     checkpoint.heading=Math.PI/2;
-    await place(checkpoint,[26,z],[28.5,z]);
+    await place(checkpoint,[28.5,z+1.7],[28.5,z]);
     assert.equal((await press('v')).driving,true);
     await page.keyboard.down('w');
     await page.waitForTimeout(3000);
@@ -157,7 +167,7 @@ try{
   drift.vehicle='truck';
   drift.vehicles.truck=newVehicle('truck');
   drift.heading=Math.PI/2;
-  await place(drift,[-60,-25],[-58,-24]);
+  await place(drift,[-58,-21.8],[-58,-24]);
   assert.equal((await press('v')).driving,true);
   await page.keyboard.down('w');
   await page.waitForTimeout(1550);

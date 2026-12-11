@@ -7,7 +7,7 @@ import { locations, missions } from './MissionSystem.js';
 const slot = 'terra-zero-save';
 export const defaultSettings = { graphics: 'high', timeScale: 1, music: .3, effects: .55, ambience: .4 };
 export function newGame() {
-  return { version: 2, vehicle: 'bike', vehicles: {bike:newVehicle('bike')}, waypoint: null, community:makeCommunity(), money: 20, xp: 0, mission: 0, step: 0, recycled: [],
+  return { version: 2, stamina:100, vehicle: 'bike', vehicles: {bike:newVehicle('bike')}, waypoint: null, community:makeCommunity(), money: 20, xp: 0, mission: 0, step: 0, recycled: [],
     litterIndex: null, carry: null, cargo: null, choice: null, player: [...locations.home],
     truck: [...locations.truck], heading: Math.PI, cameraYaw: 2.56, driving: false,
     fuel: 100, upgraded: false, scrap: false, world: makeWorld(), settings: { ...defaultSettings } };
@@ -41,7 +41,9 @@ export function loadGame(storage = globalThis.localStorage) {
     }
     if(!Array.isArray(saved.recycled)||!Number.isFinite(saved.heading)||!Number.isFinite(saved.fuel))return null;
     if(![1,4,12].includes(saved.settings?.timeScale))saved.settings={...saved.settings,timeScale:1};
-    return { ...defaults, ...saved, community:{...defaults.community,...saved.community}, world: { ...defaults.world, ...saved.world },
+    return { ...defaults, ...saved, community:{...defaults.community,...saved.community,plot:{...defaults.community.plot,...saved.community?.plot,
+        tilled:saved.community?.plot?.tilled??(saved.community?.plot?.prepared?Array.from({length:15},(_,i)=>i):[]),
+        sown:saved.community?.plot?.sown??(saved.community?.plot?.crop?Array.from({length:15},(_,i)=>i):[])}}, world: { ...defaults.world, ...saved.world },
       settings: { ...defaultSettings, ...saved.settings } };
   } catch { return null; }
 }

@@ -15,10 +15,12 @@ export const crops = {
   potato:{name:'Potatoes', cost:6, duration:63, water:45, yield:7, price:4, season:'Winter', color:0xb29260},
   greens:{name:'Seasonal greens', cost:4, duration:50, water:39, yield:5, price:4, season:'Spring', color:0x6caa69},
 };
+export const makePlot=()=>({prepared:false,crop:null,growth:0,moisture:38,fertilizer:false,tilled:[],sown:[],harvested:[]});
+const allCells=()=>Array.from({length:15},(_,i)=>i);
 export function makeCommunity() {
   return { reputation:0, helped:0, contract:null, cooldown:0, ledger:[], lastIncome:0, discovered:[],
-    pet:null, fishingAt:0, event:null, lastRepair:-400, livestock:{}, produce:{},
-    plot:{prepared:false, crop:null, growth:0, moisture:38, fertilizer:false}, tools:{fertilizer:0} };
+    pet:null, fishingAt:0, event:null, incident:null, lastRepair:-400, livestock:{}, produce:{},
+    plot:makePlot(),tools:{fertilizer:0},seedStock:{},hopper:null,implement:'plough' };
 }
 export function transaction(state, amount, label) {
   const c=state.community;
@@ -58,12 +60,21 @@ export function assist(state, resident) {
 }
 export function farmAction(state,action,crop) {
   const c=state.community,p=c.plot;
+  if(action==='reset-plot'){
+    c.plot=makePlot();
+    return 'The plot is ready to cultivate again.';
+  }
   if(action==='prepare'&&!p.crop&&!p.prepared){
     p.prepared=true;
+    p.tilled=allCells();
     return 'Soil prepared. Choose a seed to plant.';
   }
   if(action==='plant'&&p.prepared&&!p.crop&&crops[crop]){
-    if(!transaction(state,-discount(state,crops[crop].cost),crops[crop].name+' seeds'))return 'You need more credits.';
+    if(!c.seedStock[crop]){
+      if(!buySeed(state,crop))return 'You need more credits for seeds.';
+    }
+    c.seedStock[crop]--;
+    p.sown=p.tilled.length?[...p.tilled]:allCells();
     p.crop=crop;
     p.growth=0;
     p.moisture=34;
@@ -79,12 +90,22 @@ export function farmAction(state,action,crop) {
     return 'Fertilizer applied.';
   }
   if(action==='harvest'&&p.crop&&p.growth>=100){
-    c.produce[p.crop]=(c.produce[p.crop]||0)+crops[p.crop].yield;
+    const plant=crops[p.crop];
+    const removed=p.sown.length?Math.floor(p.harvested.length/p.sown.length*plant.yield):0;
+    c.produce[p.crop]=(c.produce[p.crop]||0)+plant.yield-removed;
     const message=crops[p.crop].name+' harvested. Sell the crate at the grocer.';
-    Object.assign(p,makeCommunity().plot);
+    c.plot=makePlot();
+    c.hopper=null;
     return message;
   }
   return 'That task is unavailable at the current growth stage.';
+}
+export function buySeed(state,id){
+  const crop=crops[id];
+  if(!crop||!transaction(state,-discount(state,crop.cost),crop.name+' seeds'))return false;
+  const seeds=state.community.seedStock;
+  seeds[id]=(seeds[id]||0)+1;
+  return true;
 }
 export function simulateCommunity(state,dt,season,weather) {
   const c=state.community;

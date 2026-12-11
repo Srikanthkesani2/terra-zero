@@ -1,5 +1,19 @@
 export function createAudio() {
-  let context, thunder = 0, engine, motor, ambience, air, filter, nextNote = 0, note = 0, foot = 0;
+  let context, thunder = 0, engine, motor, ambience, air, filter, nextNote = 0, note = 0, samples;
+  function noise(low,decay,volume,high=6000) {
+    if(!context||!volume)return;
+    const source=context.createBufferSource(), filter=context.createBiquadFilter(), gain=context.createGain();
+    source.buffer=samples;
+    filter.type='bandpass';
+    filter.frequency.value=low;
+    filter.Q.value=low/high;
+    const t=context.currentTime;
+    gain.gain.setValueAtTime(Math.max(.0002,volume),t);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+decay);
+    source.connect(filter).connect(gain).connect(context.destination);
+    source.start(t,Math.random()*.9);
+    source.stop(t+decay);
+  }
   function tone(frequency, length, gain, type = 'sine', when = context.currentTime) {
     if (!gain) return;
     const oscillator = context.createOscillator();
@@ -24,7 +38,7 @@ export function createAudio() {
         engine.connect(motor).connect(context.destination);
         engine.start();
         ambience = context.createBufferSource();
-        const samples = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+        samples = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
         const channel = samples.getChannelData(0);
         for (let i=0; i<channel.length; i++) channel[i] = Math.random() * 2 - 1;
         ambience.buffer = samples;
@@ -38,8 +52,19 @@ export function createAudio() {
       }
       context.resume().catch(() => {});
     },
+    step(surface,volume){
+      if(!context)return;
+      noise(surface==='road'?360:surface==='wet'?840:570,.12,volume*.055);
+      if(surface==='road')tone(79,.085,volume*.023,'triangle');
+    },
     cue(kind, volume) {
       if (!context || !volume) return;
+      const practical={dig:[570,.30],splash:[1260,.29],crate:[220,.17],fuel:[390,.68],mount:[320,.22],door:[183,.28],cut:[1050,.19],ignition:[160,.65]};
+      if(practical[kind]){
+        noise(practical[kind][0],practical[kind][1],volume*.16);
+        if(kind==='ignition')tone(76,.41,volume*.075,'sawtooth');
+        return;
+      }
       const notes = kind === 'complete' ? [392, 523, 659] : kind === 'vehicle' ? [86, 61] : kind==='horn'?[272,338]:kind==='impact'?[53,46]:[330];
       notes.forEach((frequency, i) => tone(frequency,.21,volume*.11,'triangle',context.currentTime+i*.12));
     },
@@ -61,10 +86,7 @@ export function createAudio() {
         if (note%4===0 && weather.rain<.5 && !night) tone(1520,.16,settings.ambience*.03);
         nextNote=time+.8;
       }
-      if (moving && !driving && !indoors && time>=foot) {
-        tone(67,.12,settings.effects*.045,'triangle');
-        foot=time+.31;
-      }
+
     }
   };
 }

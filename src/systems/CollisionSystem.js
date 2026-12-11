@@ -1,4 +1,4 @@
-import { LIMIT, bridges, crossingAt, inFuture, river } from '../world/Layout.js';
+import { LIMIT, bridges, crossingAt, inFuture, river, terrainHeight } from '../world/Layout.js';
 
 export function makeCollision() {
   const cells = new Map();
@@ -41,8 +41,11 @@ export function blocksVehicle(blocks,x,z,heading,vehicle,world) {
 }
 
 export function groundHeight(x,z,world) {
-  if(!bridges.some(b=>(!b.unlock||world.road)&&Math.abs(z-b.z)<b.width/2))return 0;
-  return .14*Math.max(0,Math.min(1,5-Math.abs(x-river.x)));
+  const porch=Math.abs(x+14)<.88&&z>=16.5&&z<17.83?.27*(17.83-z)/1.33:0;
+  const floor=Math.abs(x+14)<2.95&&z>11.57&&z<16.63?.36:0;
+  const surface=terrainHeight(x,z)+Math.max(porch,floor);
+  if(!bridges.some(b=>(!b.unlock||world.road)&&Math.abs(z-b.z)<b.width/2))return surface;
+  return surface+.14*Math.max(0,Math.min(1,5-Math.abs(x-river.x)));
 }
 
 export function slide(valid,x,z,dx,dz) {

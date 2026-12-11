@@ -1,6 +1,6 @@
 {
   "name": "terra-zero",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test",
-    "test:browser": "node scripts/verify-browser.mjs"
+    "test:browser": "node scripts/verify-browser.mjs",
+    "test:immersion": "node scripts/verify-immersion.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

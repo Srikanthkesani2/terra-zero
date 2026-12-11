@@ -28,7 +28,7 @@ export function makeWorld() {
     garden: 0, crop: 0, plantHealth: 100, energy: 0, demand: 0, prosperity: 12,
     infrastructure: 18, supply: 0, delivered: 0, revenue: 0, generated: 0, consumed: 0,
     planted: false, seeded: false, watered: false, irrigation: false, fieldIrrigation: false, market: false,
-    road: false, power: '', park: false, conservation: true };
+    road: false, power: '', park: false, conservation: true, homeOpen:false };
 }
 
 export function simulate(state, dt) {
