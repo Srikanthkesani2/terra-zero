@@ -13,14 +13,14 @@
   <section id="hud" hidden aria-label="Gameplay information">
     <header class="brand"><span class="emblem" aria-hidden="true">✦</span><span>TERRA ZERO<small>ELDER CREEK</small></span></header>
     <aside class="objective"><div id="chapter" class="eyebrow"></div><h2 id="mission"></h2><p id="task"></p><div class="progress"><i id="progress"></i></div><small id="distance"></small></aside>
-    <div class="vitals"><strong id="clock"></strong><span id="weather"></span><div class="vital-row"><span>Credits <b id="credits"></b></span><span>XP <b id="xp"></b></span></div></div>
+    <div class="vitals"><strong id="clock"></strong><span id="weather"></span><span id="season"></span><div class="vital-row"><span>Credits <b id="credits"></b></span><span>Rep <b id="xp"></b></span></div></div>
     <button class="pause" type="button" data-panel="pause" aria-label="Pause">II</button>
-    <div id="compass" aria-label="Compass"></div>
+    <div id="compass" aria-label="Compass"></div><div id="navigation" hidden></div>
     <div id="prompt" hidden></div>
     <div id="toast" role="status" hidden></div>
-    <div class="minimap"><canvas id="minimap" width="160" height="160" aria-label="Local map"></canvas><small>ELDER CREEK</small></div>
+    <button class="minimap" type="button" data-panel="map" aria-label="Open world map"><canvas id="minimap" width="160" height="160" aria-label="Local map"></canvas><small>ELDER CREEK</small></button>
     <div class="world-health"><span>ENVIRONMENT <b id="health"></b></span><span>DEVELOPMENT <b id="development"></b></span></div>
-    <div id="vehicle" hidden><span id="speed"></span><small>KM/H</small><div id="fuel"></div><div id="cargo"></div></div>
+    <div id="vehicle" hidden><span id="speed"></span><small>KM/H</small><div id="fuel"></div><div id="cargo"></div><div id="condition"></div><div id="drift" hidden></div></div>
     <nav aria-label="Game panels"><button data-panel="journal"><kbd>J</kbd> Journal</button><button data-panel="map"><kbd>M</kbd> Map</button><button data-panel="ripple"><kbd>Q</kbd> Ripple</button><button data-panel="future"><kbd>T</kbd> Future Lens</button></nav>
   </section>
   <section id="overlay" aria-label="Game menu"><div id="panel"></div></section>

@@ -1,5 +1,5 @@
 export function createAudio() {
-  let context, engine, motor, ambience, air, filter, nextNote = 0, note = 0, foot = 0;
+  let context, thunder = 0, engine, motor, ambience, air, filter, nextNote = 0, note = 0, foot = 0;
   function tone(frequency, length, gain, type = 'sine', when = context.currentTime) {
     if (!gain) return;
     const oscillator = context.createOscillator();
@@ -40,20 +40,25 @@ export function createAudio() {
     },
     cue(kind, volume) {
       if (!context || !volume) return;
-      const notes = kind === 'complete' ? [392, 523, 659] : kind === 'vehicle' ? [86, 61] : [330];
+      const notes = kind === 'complete' ? [392, 523, 659] : kind === 'vehicle' ? [86, 61] : kind==='horn'?[272,338]:kind==='impact'?[53,46]:[330];
       notes.forEach((frequency, i) => tone(frequency,.21,volume*.11,'triangle',context.currentTime+i*.12));
     },
-    update({speed, driving, moving, indoors, weather, settings}) {
+    update({speed, driving, moving, indoors, weather, settings, vehicle, river, night}) {
       if (!context) return;
       const time = context.currentTime;
       motor.gain.setTargetAtTime(driving&&!indoors ? settings.effects*.047 : 0,time,.12);
-      engine.frequency.setTargetAtTime(43+Math.abs(speed)*6,time,.10);
-      air.gain.setTargetAtTime(indoors?0:settings.ambience*(weather.rain>.5?.19:.1),time,.4);
-      filter.frequency.setTargetAtTime(weather.rain>.5?950:310,time,.5);
+      const pitch={bike:[69,9.5],scooter:[83,10],tractor:[31,4],electric:[87,4.5]}[vehicle]||[45,6];
+      engine.frequency.setTargetAtTime(pitch[0]+Math.abs(speed)*pitch[1],time,.10);
+      air.gain.setTargetAtTime(indoors?0:settings.ambience*(weather.rain>.5?.19:river?.17:night?.065:.10),time,.4);
+      filter.frequency.setTargetAtTime(weather.rain>.5?950:river?610:night?230:310,time,.5);
+      if(!indoors&&weather.name==='Storm'&&time>=thunder){
+        tone(46,1.5,settings.ambience*.055,'triangle');
+        thunder=time+12;
+      }
       if (!indoors && time >= nextNote) {
         const pitch=[130.81,196,261.63,293.66,164.81,196,329.63,261.63][note++%8];
         tone(pitch,2.3,settings.music*.06);
-        if (note%4===0 && weather.rain<.5) tone(1520,.16,settings.ambience*.03);
+        if (note%4===0 && weather.rain<.5 && !night) tone(1520,.16,settings.ambience*.03);
         nextNote=time+.8;
       }
       if (moving && !driving && !indoors && time>=foot) {

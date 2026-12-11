@@ -57,3 +57,25 @@ kbd{font:inherit;border:1px solid var(--line);color:var(--gold);border-radius:3p
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #overlay[data-view="ending"]{justify-content:flex-start;background:linear-gradient(90deg,#12261dd1,#12261d22)}
 #overlay[data-view="ending"] #panel{margin-left:clamp(0px,4vw,60px);width:min(460px,100%)}
+.brand small{color:#dce5be}.minimap{pointer-events:auto;cursor:pointer}.minimap:hover{border-color:var(--gold)}
+#navigation{position:absolute;left:50%;top:58px;transform:translateX(-50%);padding:6px 12px;background:#172f2aeb;border:1px solid #8fd5bd60;border-radius:5px;color:#c7f1dd;font-size:13px;white-space:nowrap}
+#overlay[data-view="map"]{background:#11251f;padding:20px;align-items:stretch}
+#overlay[data-view="map"] #panel{display:flex;flex-direction:column;width:100%;max-height:none;overflow:hidden;padding:15px 20px}
+.map-heading{display:flex;align-items:center;justify-content:space-between;gap:15px}
+#overlay[data-view="map"] .map-heading h2{margin:0}
+.map-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,260px);gap:14px;min-height:0;flex:1;margin-top:10px}
+.map-stage{min-height:0;min-width:0}
+#overlay[data-view="map"] canvas{width:100%;height:100%;display:block;max-height:none;margin:0;touch-action:none;cursor:grab;object-fit:fill}
+#overlay[data-view="map"] canvas:active{cursor:grabbing}
+.map-tools{overflow:auto;display:flex;flex-direction:column;gap:8px;padding:3px}
+.map-tools select,.map-tools button{width:100%;min-height:36px}
+.map-legend{padding:8px 0;color:#dae4d6;font-size:12px}
+.map-legend span{display:inline-block;margin-right:8px}
+.map-legend b{padding-right:3px}
+#map-status{min-height:2.7em;color:#9be0ca;font-size:13px}
+.intro-goals{display:flex;flex-wrap:wrap;gap:5px 16px;padding:0;list-style:none;font-size:13px}
+.intro-goals li::before{content:'•';color:#e8c077;margin-right:5px}
+.shop-list{display:grid;gap:7px;margin:12px 0}
+.shop-list button{display:flex;justify-content:space-between}
+.shop-list small{color:var(--gold)}
+@media(max-width:680px){.map-layout{grid-template-columns:minmax(0,1fr) 142px}.map-tools{font-size:12px}#overlay[data-view="map"]{padding:6px}#overlay[data-view="map"] #panel{padding:8px}}

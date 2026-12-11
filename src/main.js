@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import './style.css';
-import { buildValley, makePlayer, makeTruck } from './world/Valley.js';
+import { buildValley, makeMotorcycle, makePlayer, makeTractor, makeTruck } from './world/Valley.js';
 import { climate, day, ending, forecast, hour, simulate, sunlight } from './systems/RippleEngine.js';
 import { interact, litter, locations, missions, objective } from './systems/MissionSystem.js';
 import { loadGame, newGame, saveGame } from './systems/SaveSystem.js';
 import { createAudio } from './systems/AudioSystem.js';
+import { blocksVehicle, groundHeight, slide } from './systems/CollisionSystem.js';
+import { findRoute, navigationInstruction } from './systems/NavigationSystem.js';
+import { isNight, season, seasonRemaining } from './systems/SeasonSystem.js';
+import { acquire, models, newVehicle } from './systems/VehicleSystem.js';
+import { assist, crops, discount, farmAction, sellProduce, shopOpen, transaction } from './systems/CommunitySystem.js';
+import { createWorldMap, destinations } from './world/WorldMap.js';
+import { isRoad, points } from './world/Layout.js';
+import { makePopulation } from './world/Population.js';
 
 const id = name => document.getElementById(name);
 const overlay = id('overlay');
@@ -36,7 +44,28 @@ sun.shadow.normalBias = .11;
 scene.add(ambient, sun, sun.target);
 const valley = buildValley(scene);
 const player = makePlayer(scene);
-const truck = makeTruck(scene);
+const vehicleViews = {
+  bike:makeMotorcycle(scene),scooter:makeMotorcycle(scene,0xd49155),truck:makeTruck(scene),
+  tractor:makeTractor(scene),cargo:makeTruck(scene,0xa36358),electric:makeTruck(scene,0x7eaeab)
+};
+let truck = vehicleViews.bike;
+const population=makePopulation(scene,valley.collision);
+const makeOrb=(size,color)=>{
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(size,16,10),new THREE.MeshBasicMaterial({color,fog:false}));
+  scene.add(orb);
+  return orb;
+};
+const sunDisk=makeOrb(3.6,0xffe3a4);
+const moon=makeOrb(2.2,0xd7e9ff);
+const starsData=new Float32Array(114*3);
+for(let i=0;i<114;i++){
+  const angle=i*2.399, altitude=.19+(i%23)*.047;
+  starsData.set([Math.cos(angle)*144*Math.cos(altitude),Math.sin(altitude)*144,Math.sin(angle)*144*Math.cos(altitude)],i*3);
+}
+const starGeometry=new THREE.BufferGeometry();
+starGeometry.setAttribute('position',new THREE.BufferAttribute(starsData,3));
+const stars=new THREE.Points(starGeometry,new THREE.PointsMaterial({color:0xd5e5ff,size:.74,transparent:true,opacity:.85,fog:false}));
+scene.add(stars);
 const audio = createAudio();
 const keys = new Set();
 const scout = new THREE.Vector3();
@@ -84,6 +113,77 @@ let tick = 0, autosave = 0, hudTimer = 0, forecastDays = 7, projection = null;
 let choiceOptions = [];
 let cameraSnap = true;
 let pointer = null;
+let route=null, lastRoute=null, worldMap=null, nearbyShop=null, talking=null;
+let driftAngle=0, driftScore=0, driftChain=0, impactAt=0;
+let fishingTimer=0;
+const mapView=()=>({active:vec(active()),player:vec(player.root),vehicle:vec(truck.root),heading:active().rotation.y,state,obj:current(),route});
+const minimap=createWorldMap(id('minimap'),mapView);
+const currentVehicle=()=>models[state.vehicle];
+const bike=()=>currentVehicle().capacity===1;
+const positionHeight=(obj)=>groundHeight(obj.position.x,obj.position.z,state.world);
+const shopTitle={outfitters:'Vehicle dealership',fuel:'Fuel and repairs',grocer:'Creekside Grocer',seeds:'Farm supplies',allotment:'Market garden',fishing:'Willow Landing',drift:'Quarry driving circuit'};
+function updateRoute(force=false){
+  const p=vec(active()), destination=state.waypoint;
+  const target=destination?.position??current()?.position;
+  if(!target){route=null;lastRoute=null;return;}
+  if(destination&&gap(p,target)<3){
+    state.waypoint=null;
+    route=null;
+    lastRoute=null;
+    notify('Waypoint reached');
+    persist();
+    return;
+  }
+  const signature=[state.driving,state.vehicle,state.world.road,...target].join('|');
+  if(!force&&lastRoute&&lastRoute.signature===signature&&gap(p,lastRoute.position)<2.3)return;
+  route=findRoute(p,target,{blocks:valley.collision,world:state.world,driving:state.driving,radius:state.driving?currentVehicle().radius:.34});
+  lastRoute={signature,position:p};
+}
+function chooseWaypoint(destination){
+  if(destination.kind==='locked'&&!state.world.road){
+    id('map-status').textContent='Restore the Future Bridge to reach this district.';
+    return;
+  }
+  if(destination.position.some(value=>Math.abs(value)>82)){
+    id('map-status').textContent='Choose a point inside the valley.';
+    return;
+  }
+  state.waypoint={name:destination.name,position:[...destination.position]};
+  updateRoute(true);
+  id('map-status').textContent=route?`Route to ${destination.name}`:`No accessible route to ${destination.name}`;
+  worldMap.render();
+  persist();
+}
+function refreshFleet(){
+  truck=vehicleViews[state.vehicle];
+  for(const [id,model] of Object.entries(vehicleViews)){
+    const owned=state.vehicles[id];
+    model.root.visible=Boolean(owned);
+    if(!owned)continue;
+    place(model.root,id===state.vehicle?state.truck:owned.position);
+    model.root.position.y=positionHeight(model.root);
+    model.root.rotation.y=id===state.vehicle?state.heading:owned.heading;
+    model.animate(.2,0,0,false,id===state.vehicle&&Boolean(state.cargo),visualTime);
+  }
+}
+function activeVehicleRecord(){
+  const record = state.vehicles[state.vehicle];
+  Object.assign(record,{position:vec(truck.root),heading:truck.root.rotation.y,fuel:state.fuel});
+}
+function selectVehicle(id){
+  if(state.driving||state.cargo)return 'Park and unload before switching vehicles.';
+  if(!state.vehicles[id])return 'You do not have access to this vehicle.';
+  if(id===state.vehicle)return `${models[id].name} is already selected.`;
+  activeVehicleRecord();
+  state.vehicle=id;
+  ({position:state.truck,heading:state.heading,fuel:state.fuel}=state.vehicles[id]);
+  speed=0;
+  driftAngle=0;
+  refreshFleet();
+  updateRoute(true);
+  persist();
+  return `Selected ${models[id].name}. Check the vehicle marker on the map.`;
+}
 const vec = obj => [obj.position.x,obj.position.z];
 const gap = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
 const place = (obj,[x,z]) => obj.position.set(x,0,z);
@@ -91,16 +191,31 @@ const finish = () => !missions[state.mission];
 const active = () => state.driving ? truck.root : player.root;
 
 function quality() {
-  const high = state.settings.graphics === 'high';
-  renderer.setPixelRatio(high ? Math.min(devicePixelRatio,1.5) : .75);
+  const preset={low:[.65,0],medium:[.85,0],high:[1,1024],ultra:[1.5,1536]}[state.settings.graphics]||[1,1024];
+  renderer.setPixelRatio(Math.min(devicePixelRatio,preset[0]));
   renderer.setSize(innerWidth,innerHeight);
-  renderer.shadowMap.enabled=high;
+  renderer.shadowMap.enabled=Boolean(preset[1]);
+  if(preset[1]&&sun.shadow.mapSize.x!==preset[1]){
+    sun.shadow.map?.dispose();
+    sun.shadow.map=null;
+    sun.shadow.mapSize.set(preset[1],preset[1]);
+  }
 }
 function restore(next) {
   state = next;
   place(player.root,state.player);
-  place(truck.root,state.truck);
-  truck.root.rotation.y = state.heading;
+  refreshFleet();
+  player.root.position.y=positionHeight(player.root);
+  if(valley.collision(player.root.position.x,player.root.position.z,.34,state.world)){
+    const [x,z]=state.player;
+    for(const [dx,dz] of [[0,1],[1,0],[-1,0],[0,-1],[0,3],[3,0],[-3,0],[0,-3]]){
+      if(!valley.collision(x+dx,z+dz,.34,state.world)){place(player.root,[x+dx,z+dz]);break;}
+    }
+    if(valley.collision(...vec(player.root),.34,state.world))place(player.root,locations.home);
+  }
+  route=null;
+  lastRoute=null;
+  driftAngle=0;
   speed = 0;
   lift = jump = 0;
   yaw = state.cameraYaw || 0;
@@ -111,6 +226,7 @@ function persist() {
   state.player = vec(player.root);
   state.truck = vec(truck.root);
   state.heading = truck.root.rotation.y;
+  activeVehicleRecord();
   state.cameraYaw = yaw;
   const success = saveGame(state);
   if(success) saved = loadGame();
@@ -137,26 +253,28 @@ function show(next) {
     if (wasView === 'intro') cameraSnap = true;
     panel.innerHTML = '';
     projection = null;
+    worldMap=null;
     return;
   }
   if(next!=='future') projection = null;
   const w = state.world;
   switch (next) {
     case 'title':
-      panel.innerHTML = `<p class="eyebrow">ELDER CREEK</p><h1>TERRA<br>ZERO</h1><div class="subtitle">It Begins With You</div><div class="stack title-actions">${button('new','Start New Game','primary')}${saved?button('continue','Continue Game'):''}${button('settings','Settings')}${button('help','How to Play')}${button('credits','Credits')}</div>`;
+      panel.innerHTML = `<p class="eyebrow">ELDER CREEK</p><h1>TERRA<br>ZERO</h1><div class="subtitle">It Begins With You</div><p class="eyebrow">Start Small. Earn. Build. Transform.</p><div class="stack title-actions">${button('new','Start New Game','primary')}${saved?button('continue','Continue Game'):''}${button('settings','Settings')}${button('help','How to Play')}${button('credits','Credits')}</div>`;
       break;
     case 'intro':
-      panel.innerHTML = `<p class="eyebrow">Day 1 · Elder Creek</p><h2>It begins with you.</h2><p>Every great change begins somewhere. Not with a revolution. Not with a miracle. But with one person willing to take the first step. This is your beginning.</p>${button('resume','Skip introduction','primary')}`;
+      panel.innerHTML = `<p class="eyebrow">Day 1 · Elder Creek</p><h2>It begins with you.</h2><p>You don’t need to be rich, powerful or extraordinary to change the world. Every great transformation begins with one small action. Work hard, help others, earn your way forward and build a better tomorrow. This world is yours to transform.</p><ul class="intro-goals"><li>Earn your first income</li><li>Help your neighbours</li><li>Invest in useful resources</li><li>Build your livelihood</li><li>Improve your community</li><li>Become a community hero</li></ul>${button('resume','Skip introduction','primary')}`;
       break;
     case 'pause':
-      panel.innerHTML = `<h2>Paused</h2><div class="stack">${button('resume','Resume','primary')}${button('save','Save progress')}${button('settings','Settings')}${button('help','How to Play')}${button('reset','Restart campaign')}${button('return','Save and return to menu')}</div>`;
+      panel.innerHTML = `<h2>Paused</h2><div class="stack">${button('resume','Resume','primary')}${button('save','Save progress')}${button('settings','Settings')}${button('help','How to Play')}${button('garage','Garage')}${button('ledger','Financial history')}${button('reset','Restart campaign')}${button('return','Save and return to menu')}</div>`;
       break;
     case 'settings':
-      panel.innerHTML = `<h2>Settings</h2><label>Graphics <select id="graphics"><option value="high">High</option><option value="low">Low</option></select></label>${['music','effects','ambience'].map(key=>`<label>${key[0].toUpperCase()+key.slice(1)}<input type="range" min="0" max="1" step=".05" data-volume="${key}" value="${state.settings[key]}"></label>`).join('')}<div class="panel-actions">${backButton()}</div>`;
+      panel.innerHTML = `<h2>Settings</h2><label>Graphics <select id="graphics"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label><label>Simulation speed <select id="time-scale"><option value="1">Normal</option><option value="4">4× Demo</option><option value="12">12× Demo</option></select></label>${['music','effects','ambience'].map(key=>`<label>${key[0].toUpperCase()+key.slice(1)}<input type="range" min="0" max="1" step=".05" data-volume="${key}" value="${state.settings[key]}"></label>`).join('')}<div class="panel-actions">${backButton()}</div>`;
       id('graphics').value = state.settings.graphics;
+      id('time-scale').value = state.settings.timeScale;
       break;
     case 'help':
-      panel.innerHTML = `<h2>How to play</h2><p>Follow the gold marker. Pick up litter with <kbd>E</kbd> and carry it to recycling. Load construction supplies by standing beside the pickup and pressing <kbd>E</kbd>. At each site, unload beside the truck and carry the bundle to the marker.</p><p><kbd>WASD</kbd> Move or drive · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump or brake · <kbd>V</kbd> Enter or exit · <kbd>F</kbd> Work at sites · <kbd>C</kbd> Camera · <kbd>R</kbd> Recover truck</p><p>Drag to orbit and scroll to zoom. Use the journal to check your next step and the minimap to find the marker.</p><div class="panel-actions">${backButton()}</div>`;
+      panel.innerHTML = `<h2>How to play</h2><p>Follow the gold marker. Pick up litter with <kbd>E</kbd> and carry it to recycling. Load construction supplies by standing beside your vehicle and pressing <kbd>E</kbd>. At each site, unload beside the truck and carry the bundle to the marker.</p><p><kbd>WASD</kbd> Move or drive · <kbd>Shift</kbd> Sprint · <kbd>Space</kbd> Jump or brake · <kbd>V</kbd> Enter or exit · <kbd>F</kbd> Work at sites · <kbd>C</kbd> Camera · <kbd>R</kbd> Recover vehicle</p><p>Drag to orbit and scroll to zoom. Press M or click the minimap to set a route. H sounds the horn. Shift + R returns you home on foot. Press G for your garage or L for financial history.</p><div class="panel-actions">${backButton()}</div>`;
       break;
     case 'credits':
       panel.innerHTML = `<h2>Credits</h2><p>Terra Zero uses original procedural geometry, signs, effects and sound. Three.js and Vite are MIT-licensed.</p>${backButton()}`;
@@ -165,21 +283,43 @@ function show(next) {
       panel.innerHTML = `<h2>Start over?</h2><p>This replaces the saved campaign in this browser.</p><div class="panel-actions">${button('begin','Start New Game','primary')}${backButton()}</div>`;
       break;
     case 'journal':
-      panel.innerHTML = `<h2>Mission journal</h2><ol>${missions.map((m,i)=>`<li${i===state.mission?' class="selected"':''}>${m.title} · ${i<state.mission?'Complete':i>state.mission?'Upcoming':`${state.step+1} / ${m.steps.length}`}</li>`).join('')}</ol><p>${objective(state,vec(truck.root))?.label || 'Your community is open for exploration.'}</p>${button('resume','Close')}`;
+      panel.innerHTML = `<h2>Mission journal</h2><ol>${missions.map((m,i)=>`<li${i===state.mission?' class="selected"':''}>${m.title} · ${i<state.mission?'Complete':i>state.mission?'Upcoming':`${state.step+1} / ${m.steps.length}`}</li>`).join('')}</ol><p>${objective(state,vec(truck.root))?.label || 'Your community is open for exploration.'}</p>${state.community.event?button('route-event','Storm repair · Meadow Common'):''}${button('resume','Close')}`;
       break;
     case 'map':
-      panel.innerHTML = `<h2>World map</h2><canvas id="world-map" width="360" height="360" aria-label="World map of Elder Creek"></canvas><p>Gold marks the active objective. The white arrow shows your heading.</p>${button('resume','Close')}`;
-      drawMap(id('world-map'),true);
+      panel.innerHTML = `<div class="map-heading"><h2>World map</h2>${button('resume','Close')}</div><div class="map-layout"><div class="map-stage"><canvas id="world-map" aria-label="Interactive map of Elder Creek"></canvas></div><aside class="map-tools"><label for="destination">Destination</label><select id="destination"><option value="">Choose a location</option>${destinations.map(d=>`<option value="${d.id}">${d.name}</option>`).join('')}</select>${button('route-mission','Route to objective')}${button('remove-waypoint','Remove waypoint')}<div id="map-status" role="status">${state.waypoint?escapeHtml(state.waypoint.name):'Drag to pan, scroll to zoom, click to set a waypoint.'}</div><div class="map-legend"><span><b style="color:#f7c560">●</b> Objective</span><span><b style="color:#79e0c5">●</b> Route</span><span><b style="color:#c0d7fb">●</b> Vehicle</span><span><b style="color:#ffd79c">●</b> Shop</span><span><b style="color:#a2d0e4">●</b> Bridge</span><span><b style="color:#b8aaa0">●</b> Locked</span></div></aside></div>`;
+      {
+        const canvas=id('world-map'),bounds=canvas.getBoundingClientRect();
+        canvas.width=Math.max(1,Math.floor(bounds.width));
+        canvas.height=Math.max(1,Math.floor(bounds.height));
+        updateRoute();
+        worldMap=createWorldMap(canvas,mapView,chooseWaypoint);
+        worldMap.render();
+      }
+      break;
+    case 'garage':
+      panel.innerHTML=`<h2>Vehicle garage</h2><div class="shop-list">${Object.entries(state.vehicles).map(([key,vehicle])=>button('vehicle-'+key,models[key].name+(key===state.vehicle?' · selected':vehicle.rented?' · rented':''))).join('')}</div><p>Select a vehicle, then find it on the map. Use R to recover your selected vehicle to the driveway.</p>${button('resume','Close')}`;
+      break;
+    case 'ledger':
+      panel.innerHTML=`<h2>Financial history</h2><p>Balance · ${Math.floor(state.money)} credits</p><ol>${state.community.ledger.slice().reverse().map(row=>`<li>${escapeHtml(row.label)} · ${row.amount>=0?'+':''}${row.amount.toFixed(1)} credits</li>`).join('')}</ol>${button('resume','Close')}`;
+      break;
+    case 'shop':
+      showShop();
+      break;
+    case 'pet':
+      panel.innerHTML=`<h2>Willow</h2><p>Affection ${state.community.pet.affection} · ${escapeHtml(state.community.pet.mode)}</p><div class="panel-actions">${button('pet-follow','Follow')}${button('pet-wait','Wait')}${button('pet-home','Go home')}${button('pet-feed','Feed')}${button('resume','Close')}</div>`;
+      break;
+    case 'talk':
+      showDialogue();
       break;
     case 'inventory':
-      panel.innerHTML = `<h2>Inventory</h2>${metrics([['Credits',Math.floor(state.money)],['Level',1+Math.floor(state.xp/65)],['Fuel',Math.floor(state.fuel)+'%']])}<p>Carrying · ${escapeHtml(state.carry || (state.scrap?'scrap':'empty'))}<br>Truck bed · ${escapeHtml(state.cargo||'empty')}<br>Tools · community repair kit</p>${button('resume','Close')}`;
+      panel.innerHTML = `<h2>Inventory</h2>${metrics([['Credits',Math.floor(state.money)],['Level',1+Math.floor(state.xp/65)],['Fuel',Math.floor(state.fuel)+'%']])}<p>Carrying · ${escapeHtml(state.carry || (state.scrap?'scrap':'empty'))}<br>Vehicle cargo · ${escapeHtml(state.cargo||'empty')}<br>Tools · hoe, watering can, sickle, community repair kit<br>Fertilizer · ${state.community.tools.fertilizer}<br>Dog food · ${state.community.tools.food||0}</p>${button('resume','Close')}`;
       break;
     case 'ripple':
-      panel.innerHTML = `<h2>Ripple Map</h2>${metrics([['Environment',Math.round(w.health)+'%'],['Water',Math.round(w.water)+'%'],['Soil fertility',Math.round(w.soil)+'%'],['Pollution',Math.round(w.pollution)+'%'],['Energy',Math.round(w.energy)+' / '+w.demand],['Prosperity',Math.round(w.prosperity)+'%']])}<p>Recycling lowers pollution. Water and soil fertility determine crop growth. Deliveries stock the market, where roads and a reliable grid improve sales.</p><p class="conditions">Next weather · ${climate(w,38-w.time%38).name}${w.water<25?' · Low soil moisture':''}${w.demand>w.energy?' · Power deficit':''}</p>${button('resume','Close')}`;
+      panel.innerHTML = `<h2>Ripple Map</h2>${metrics([['Environment',Math.round(w.health)+'%'],['Water',Math.round(w.water)+'%'],['Soil fertility',Math.round(w.soil)+'%'],['Pollution',Math.round(w.pollution)+'%'],['Energy',Math.round(w.energy)+' / '+w.demand],['Prosperity',Math.round(w.prosperity)+'%'],['Community happiness',Math.min(100,Math.round(w.health*.55+state.community.reputation*2))+'%'],['Infrastructure',w.infrastructure+'%'],['Farm output',w.delivered+' units'],['Community jobs',state.community.helped],['Reputation',state.community.reputation]])}<p>Recycling lowers pollution. Water and soil fertility determine crop growth. Deliveries stock the market, where roads and a reliable grid improve sales.</p><p class="conditions">Next weather · ${climate(w,38-w.time%38).name}${w.water<25?' · Low soil moisture':''}${w.demand>w.energy?' · Power deficit':''}</p>${button('resume','Close')}`;
       break;
     case 'future': {
       const projected = forecast(state,forecastDays,projection?.policy ?? w.conservation);
-      projection = forecastDays ? { world: projected.world, policy: projected.world.conservation } : null;
+      projection = forecastDays ? { world: projected.world, community:projected.community, policy: projected.world.conservation } : null;
       const future = projected.world;
       const generated = future.generated-w.generated;
       const demand = future.consumed-w.consumed;
@@ -196,6 +336,118 @@ function show(next) {
   panel.querySelector('button:not([disabled])')?.focus({preventScroll:true});
 }
 
+function showDialogue(){
+  const person=population.people.find(p=>p.id===talking);
+  const c=state.community;
+  const message=person.id==='mira'
+    ? c.contract?.phase==='deliver'?'You found my parcel!':c.contract?'Rae has the parcel at Creekside Grocer.':'Could you bring me a small parcel from Rae’s grocery shop?'
+    : person.id==='rae'?'I buy produce during shop hours. Bring in what you grow.'
+    : person.id==='jo'?'Prepare the allotment, plant and water your seeds, then bring the harvest to Rae.'
+    : person.id==='ilan'?'The road bridge leads to North Bank. The willow footbridge is for walking only.'
+    : person.id==='sol'?'Rent a pickup for construction. A tractor can work the allotment.'
+    : 'Thanks for looking after Elder Creek.';
+  panel.innerHTML=`<p class="eyebrow">${person.role} · ${person.activity}</p><h2>${person.name}</h2><p>${c.reputation>=5?'Good to see you again. ':''}${message}</p><div class="panel-actions">${person.id==='mira'?button('help-mira',c.contract?.phase==='deliver'?'Hand over parcel':c.contract?'Mark the grocer':'Accept delivery','primary'):''}${person.id==='ilan'&&!c.pet?button('find-dog','Look for the missing dog','primary'):''}${button('resume','Close')}</div>`;
+}
+function showShop(){
+  const c=state.community;
+  const p=c.plot;
+  const open=shopOpen(hour(state.world));
+  let content='';
+  if(nearbyShop==='outfitters'||nearbyShop==='fuel'||nearbyShop==='grocer'||nearbyShop==='seeds'){
+    if(!open){
+      panel.innerHTML=`<h2>${shopTitle[nearbyShop]}</h2><p>Closed · open 06:00–21:00</p>${button('resume','Close')}`;
+      return;
+    }
+  }
+  if(nearbyShop==='outfitters'){
+    content=`<p>Rent a pickup for heavy construction loads. A tractor can prepare the allotment while you drive.</p><div class="shop-list">${Object.entries(models).filter(([,m])=>m.price>0).map(([id,m])=>
+      state.vehicles[id]&&!state.vehicles[id].rented?button('vehicle-'+id,'Select '+m.name):
+      `${button('buy-'+id,m.name+' · '+m.price+' cr'+(m.reputation?' · rep '+m.reputation:''))}${m.rental&&!state.vehicles[id]?button('rent-'+id,'Rent '+m.name+' · '+m.rental+' cr'):''}`).join('')}</div>`;
+  }else if(nearbyShop==='grocer'){
+    content=`<p>Buy and sell locally · 06:00–21:00</p><div class="shop-list">${c.contract?.phase==='collect'?button('collect-parcel','Collect Mira’s parcel','primary'):''}${button('sell-produce','Sell all produce')}${button('pet-food','Buy dog food · 3 cr')}</div>`;
+  }else if(nearbyShop==='fuel'){
+    content=`<p>Park your selected vehicle within eight metres of the station.</p><div class="shop-list">${button('refuel','Fill tank · 5 cr')}${button('repair','Service vehicle · 12 cr')}</div>`;
+  }else if(nearbyShop==='seeds'){
+    content=`<p>Seeds are priced at the allotment. Fertilizer improves the current crop’s growth.</p><div class="shop-list">${button('fertilizer','Buy fertilizer · '+discount(state,5)+' cr')}${['chicken','cow','goat'].map((kind,i)=>button('animal-'+kind,(c.livestock[kind]?'Feed ':'Buy ')+kind+' · '+(c.livestock[kind]?3:[14,30,24][i])+' cr')).join('')}</div>`;
+  }else if(nearbyShop==='allotment'){
+    const active=crops[p.crop];
+    content=`<p>${active?active.name+' · '+Math.floor(p.growth)+'% grown · Soil moisture '+Math.round(p.moisture)+'%':p.prepared?'Soil prepared. Pick a seed suited to the season.':'Prepare the soil with your hoe or drive across it with the tractor.'}</p><div class="shop-list">${active?
+      [button('farm-water','Water crop'),button('farm-fertilize','Apply fertilizer · '+c.tools.fertilizer+' available'),p.growth>=100?button('farm-harvest','Harvest','primary'):''].join(''):
+      p.prepared?Object.entries(crops).map(([id,plant])=>button('seed-'+id,plant.name+' · '+discount(state,plant.cost)+' cr · '+plant.season)).join(''):
+      button('farm-prepare','Prepare soil with hoe','primary')}${Object.keys(c.livestock).length?button('gather-livestock','Collect animal produce'):''}</div>`;
+  }else if(nearbyShop==='fishing'){
+    content=`<p>Cast and watch for the bobber. Press E when you feel a bite.</p>${button('cast','Cast line','primary')}`;
+  }else if(nearbyShop==='drift'){
+    content=`<p>Use a four-wheel utility vehicle. Hold Space while turning under throttle to start a drift. Countersteer and release Space to bank it.</p>`;
+  }
+  panel.innerHTML=`<h2>${shopTitle[nearbyShop]}</h2>${content}<p id="shop-result" role="status"></p>${button('resume','Close')}`;
+}
+function nearbyInteraction(p){
+  if(gap(p,points.allotment.position)<3)return {shop:'allotment',label:'Manage the allotment'};
+  for(const key of ['outfitters','grocer','fuel','seeds','fishing','drift']){
+    if(gap(p,points[key].position)<3)return {shop:key,label:shopTitle[key]};
+  }
+  const dog=population.wildlife[0];
+  if(gap(p,dog.position)<2.5)return {dog,label:state.community.pet?'Give your dog a command':'Help the stray dog'};
+  const resident=population.people.find(person=>gap(p,person.at)<2.5);
+  if(resident)return {resident,label:'Talk to '+resident.name};
+  return null;
+}
+function shopAction(action){
+  const c=state.community;
+  const id=action.split('-').at(-1);
+  if(action.startsWith('buy-')||action.startsWith('rent-')){
+    const message=acquire(state,id,action.startsWith('rent-'));
+    if(state.vehicles[id]){
+      refreshFleet();
+      return message+' '+selectVehicle(id);
+    }
+    return message;
+  }
+  if(action.startsWith('vehicle-'))return selectVehicle(id);
+  if(action.startsWith('seed-'))return farmAction(state,'plant',id);
+  if(action.startsWith('farm-'))return farmAction(state,id);
+  if(action==='sell-produce')return sellProduce(state);
+  if(action==='collect-parcel'){assist(state,'rae');return 'Parcel loaded into your delivery pouch. Find Mira.';}
+  if(action==='fertilizer'){
+    if(!transaction(state,-discount(state,5),'Fertilizer'))return 'You need more credits.';
+    c.tools.fertilizer++;
+    return 'Fertilizer added to your tools.';
+  }
+  if(action==='pet-food'){
+    if(!transaction(state,-3,'Dog food'))return 'You need more credits.';
+    c.tools.food=(c.tools.food||0)+1;
+    return 'Dog food added to inventory.';
+  }
+  if(action==='refuel'||action==='repair'){
+    if(gap(vec(truck.root),points.fuel.position)>8)return 'Park the selected vehicle closer first.';
+    if(!transaction(state,action==='refuel'?-5:-12,action==='refuel'?'Fuel':'Vehicle service'))return 'You need more credits.';
+    if(action==='refuel')state.fuel=100;
+    else state.vehicles[state.vehicle].condition=100;
+    return action==='refuel'?'Tank filled.':'Vehicle serviced.';
+  }
+  if(action.startsWith('animal-')){
+    const product={chicken:'eggs',cow:'milk',goat:'cheese'}[id];
+    if(!product)return 'Choose an animal.';
+    const cost=c.livestock[id]?3:{chicken:14,cow:30,goat:24}[id];
+    if(!transaction(state,-cost,id+' care'))return 'You need more credits.';
+    c.livestock[id]??={feed:0,product:0,kind:product};
+    c.livestock[id].feed=100;
+    return 'Animal fed. Collect produce at the allotment after some time.';
+  }
+  if(action==='gather-livestock'){
+    let units=0;
+    for(const animal of Object.values(c.livestock)){
+      const count=Math.floor(animal.product);
+      if(!count)continue;
+      c.produce[animal.kind]=(c.produce[animal.kind]||0)+count;
+      animal.product-=count;
+      units+=count;
+    }
+    return units?`Collected ${units} items from the shelter.`:'No animal produce is ready yet.';
+  }
+  return null;
+}
 function start(continuing) {
   if (continuing && !saved) return;
   restore({...(continuing?saved:newGame()),settings:{...state.settings}});
@@ -223,6 +475,18 @@ function proximity(obj) {
   return {near: !state.driving && (obj.type==='unload'?truckNear:gap(p,obj.position)<2.75),truckNear};
 }
 function perform(key, choice) {
+  if(key==='e'&&fishingTimer){
+    const elapsed=state.world.time-fishingTimer;
+    const hit=elapsed>=2&&elapsed<=4.5&&gap(vec(player.root),points.fishing.position)<4;
+    fishingTimer=0;
+    if(hit){
+      transaction(state,8,'Fish sold at Willow Landing');
+      state.community.fishingAt=state.world.time+45;
+      notify('Fish landed · +8 credits','complete');
+    }else notify('The fish got away. Cast again at the landing.');
+    persist();
+    return;
+  }
   const obj = current();
   if (obj) {
     const context = proximity(obj);
@@ -246,6 +510,32 @@ function perform(key, choice) {
   }
   if (state.driving || key!=='e') return;
   const p=vec(player.root);
+  if(state.community.event&&gap(p,points.repair.position)<3){
+    state.community.event=null;
+    state.community.lastRepair=state.world.time;
+    state.community.reputation+=2;
+    state.community.helped++;
+    worked=.65;
+    transaction(state,12,'Storm repair');
+    notify('Meadow Common streetlight repaired · +12 credits · +2 reputation','complete');
+    persist();
+    return;
+  }
+  const extra=nearbyInteraction(p);
+  if(extra){
+    if(extra.shop){nearbyShop=extra.shop;show('shop');return;}
+    if(extra.resident){talking=extra.resident.id;show('talk');return;}
+    if(extra.dog){
+      if(!state.community.pet){
+        state.community.pet={name:'Willow',mode:'follow',affection:1};
+        state.community.reputation+=3;
+        state.community.helped++;
+        notify('Willow is safe and will follow you · +3 reputation','complete');
+        persist();
+      }else show('pet');
+      return;
+    }
+  }
   const t=vec(truck.root);
   const farm=gap(p,locations.farm)<2.75;
   const market=gap(p,locations.market)<2.75;
@@ -262,7 +552,7 @@ function perform(key, choice) {
     if(market){
       state.world.supply+=32;
       state.world.delivered+=32;
-      state.money+=12;
+      transaction(state,12,'Market delivery');
       notify('Market supplied · +12 credits','complete');
     }else{
       state.cargo='produce';
@@ -281,17 +571,17 @@ function perform(key, choice) {
   }
   if(gap(p,locations.recycle)<2.75 && state.scrap) {
     state.scrap=false;
-    state.money+=6;
+    transaction(state,6,'Scrap recycling');
     notify('Salvaged scrap · +6 credits');
     persist();
   } else if(gap(p,locations.depot)<2.75 && !state.carry) {
     if(state.fuel<75 && gap(vec(truck.root),locations.depot)<8 && state.money>=5){
       state.fuel=100;
-      state.money-=5;
-      notify('Pickup refueled · −5 credits');
+      transaction(state,-5,'Fuel');
+      notify('Vehicle refueled · −5 credits');
     } else if(state.mission>4 && !state.upgraded && state.money>=30 && gap(vec(truck.root),locations.depot)<8){
       state.upgraded=true;
-      state.money-=30;
+      transaction(state,-30,'Off-road upgrade');
       notify('Off-road tires and efficient drivetrain fitted · −30 credits');
     } else if(!state.scrap) {
       state.scrap=true;
@@ -300,42 +590,67 @@ function perform(key, choice) {
     persist();
   }
 }
+function parkedCollision(x,z,radius,ignore) {
+  return Object.entries(state.vehicles).some(([key,owned])=>{
+    if(key===ignore)return false;
+    const root=vehicleViews[key].root,model=models[key];
+    const dx=Math.sin(root.rotation.y)*model.axle,dz=Math.cos(root.rotation.y)*model.axle;
+    return [-1,0,1].some(offset=>Math.hypot(x-root.position.x-dx*offset,z-root.position.z-dz*offset)<radius+model.radius);
+  });
+}
 function enter() {
-  const vehicle=truck.root;
   const p=player.root;
   if(state.driving){
     if(Math.abs(speed)>1.2){notify('Brake before exiting');return;}
-    const angle=vehicle.rotation.y;
-    const exits=[angle+Math.PI/2,angle-Math.PI/2,angle+Math.PI];
-    const t=vec(vehicle);
-    const next=exits.map(a=>[t[0]+Math.sin(a)*2.35,t[1]+Math.cos(a)*2.35]).find(([x,z])=>!valley.collision(x,z,.34,state.world));
-    if(!next){notify('Move the pickup away from the obstacle');return;}
+    const angle=truck.root.rotation.y;
+    const t=vec(truck.root);
+    const exits=[angle+Math.PI/2,angle-Math.PI/2,angle+Math.PI,angle];
+    const distance=bike()?1.45:2.25;
+    const next=exits.map(a=>[t[0]+Math.sin(a)*distance,t[1]+Math.cos(a)*distance])
+      .find(([x,z])=>!valley.collision(x,z,.34,state.world)&&!parkedCollision(x,z,.34));
+    if(!next){notify('Move the vehicle to a clear turnout');return;}
     state.driving=false;
     place(p,next);
+    p.position.y=positionHeight(p);
     p.rotation.y=angle;
     speed=0;
     cameraMode=0;
-  }else if(gap(vec(p),vec(vehicle))<3.4){
-    if(state.carry||state.scrap){notify('Put down your cargo before driving');return;}
+  }else{
+    const nearest=Object.keys(state.vehicles).sort((a,b)=>gap(vec(p),vec(vehicleViews[a].root))-gap(vec(p),vec(vehicleViews[b].root)))[0];
+    if(!nearest||gap(vec(p),vec(vehicleViews[nearest].root))>=3.4){notify('Walk closer to a vehicle');return;}
+    if(state.carry||state.scrap){notify('Load or drop the item you’re carrying before driving');return;}
+    if(nearest!==state.vehicle){
+      if(state.cargo){notify('Unload the selected vehicle before switching');return;}
+      selectVehicle(nearest);
+    }
     state.driving=true;
     lift=jump=0;
-    yaw=vehicle.rotation.y+Math.PI;
-  }else{notify('Walk closer to the pickup');return;}
+    yaw=truck.root.rotation.y+Math.PI;
+  }
   audio.cue('vehicle',state.settings.effects);
+  updateRoute(true);
   persist();
 }
-function recover() {
-  if (state.cargo) {
-    const obj=current();
-    if (obj?.type!=='unload') return;
+function recover(onFoot=false) {
+  if(onFoot&&!state.driving){
+    place(player.root,locations.home);
+    lift=jump=0;
+    cameraSnap=true;
+    persist();
+    notify('Returned home');
+    return;
   }
-  place(truck.root,locations.truck);
+  const home=locations.truck;
+  const anchor=[home,[home[0]-2.5,home[1]+3],[home[0]+3,home[1]+3],[home[0],home[1]+6]]
+    .find(([x,z])=>!parkedCollision(x,z,1.3,state.vehicle)&&!blocksVehicle(valley.collision,x,z,Math.PI,currentVehicle(),state.world));
+  if(!anchor){notify('Driveway is occupied');return;}
+  place(truck.root,anchor);
   truck.root.rotation.y=Math.PI;
-  speed=0;
+  speed=driftAngle=0;
   if(state.fuel<15)state.fuel=15;
   if(state.driving)yaw=0;
   persist();
-  notify('Pickup recovered to the home driveway');
+  notify('Vehicle recovered to the home driveway');
 }
 
 overlay.addEventListener('pointerdown',event=>{
@@ -374,7 +689,94 @@ document.addEventListener('click',event=>{
     perform('e',action.slice(7));
     return;
   }
+  if(action==='route-event'){
+    state.waypoint={name:points.repair.name,position:[...points.repair.position]};
+    updateRoute(true);
+    show(null);
+    persist();
+    return;
+  }
+  if(action==='route-mission'){
+    const objective=current();
+    if(objective)chooseWaypoint({name:'Current objective',position:objective.position});
+    return;
+  }
+  if(action==='remove-waypoint'){
+    state.waypoint=null;
+    updateRoute(true);
+    id('map-status').textContent='Waypoint removed.';
+    worldMap.render();
+    persist();
+    return;
+  }
+  if(action==='help-mira'){
+    const result=assist(state,'mira')||'Find Rae at the grocer.';
+    if(state.community.contract?.phase==='collect')state.waypoint={name:'Mira’s parcel',position:points.grocer.position};
+    else if(state.waypoint?.name.includes('Mira'))state.waypoint=null;
+    show(null);
+    notify(result);
+    persist();
+    return;
+  }
+  if(action==='find-dog'){
+    state.waypoint={name:'Find Willow at Meadow Common',position:points.common.position};
+    show(null);
+    persist();
+    notify('Look for Willow near the common.');
+    return;
+  }
+  if(action.startsWith('pet-')&&view==='pet'){
+    const pet=state.community.pet, command=action.slice(4);
+    if(command==='feed'){
+      if(state.community.tools.food>0){
+        state.community.tools.food--;
+        pet.affection++;
+      }else{
+        show(null);
+        notify('Buy dog food from Creekside Grocer.');
+        return;
+      }
+    }else{
+      pet.mode=command;
+      if(command==='wait')pet.wait=[...population.wildlife[0].position];
+    }
+    persist();
+    show('pet');
+    return;
+  }
+  if(action==='cast'){
+    show(null);
+    if(state.world.time<state.community.fishingAt){notify('Give the fish a moment to return.');return;}
+    fishingTimer=state.world.time||.001;
+    notify('Wait for the bobber.');
+    return;
+  }
+  if(view==='shop'||action.startsWith('vehicle-')){
+    const result=shopAction(action);
+    if(result){
+      persist();
+      if(view==='shop'){
+        showShop();
+        id('shop-result').textContent=result;
+      }else{
+        show(null);
+        notify(result);
+      }
+      if(action==='collect-parcel'){
+        const mira=population.people[0];
+        state.waypoint={name:'Deliver to Mira',position:[...mira.at]};
+        persist();
+      }
+      return;
+    }
+  }
   show(action);
+});
+document.addEventListener('change',event=>{
+  if(event.target.id==='destination'){
+    const selected=destinations.find(entry=>entry.id===event.target.value);
+    if(selected)chooseWaypoint(selected);
+  }
 });
 document.addEventListener('input',event=>{
   const key=event.target.dataset.volume;
@@ -383,9 +785,10 @@ document.addEventListener('input',event=>{
     state.settings.graphics=event.target.value;
     quality();
   }
+  if(event.target.id==='time-scale')state.settings.timeScale=Number(event.target.value);
   if(started)persist();
 });
-const shortcuts={j:'journal',m:'map',q:'ripple',t:'future',i:'inventory'};
+const shortcuts={j:'journal',m:'map',q:'ripple',t:'future',i:'inventory',g:'garage',l:'ledger'};
 const movementKeys = ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift',' '];
 addEventListener('keydown',event=>{
   const key=event.key.toLowerCase();
@@ -396,6 +799,7 @@ addEventListener('keydown',event=>{
     else if(view!=='title')show('title');
     return;
   }
+  if(view==='map'&&key==='m'&&!event.repeat){show(null);return;}
   if(view||!started)return;
   if(movementKeys.includes(key))event.preventDefault();
   keys.add(key);
@@ -403,17 +807,23 @@ addEventListener('keydown',event=>{
   if(shortcuts[key])show(shortcuts[key]);
   else if(key==='e'||key==='f')perform(key);
   else if(key==='v')enter();
-  else if(key==='r')recover();
+  else if(key==='r')recover(event.shiftKey);
+  else if(key==='h'&&state.driving)audio.cue('horn',state.settings.effects);
   else if(key==='c')cameraMode=(cameraMode+1)%(state.driving?3:2);
   else if(key===' '&&!state.driving&&lift<=0)jump=5.1;
 });
 addEventListener('keyup',event=>keys.delete(event.key.toLowerCase()));
 addEventListener('blur',()=>{keys.clear();pointer=null;});
 addEventListener('pagehide',persist);
+document.addEventListener('visibilitychange',()=>{
+  last=performance.now();
+  if(document.hidden){keys.clear();persist();}
+});
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   quality();
+  if(view==='map')show('map');
 });
 renderer.domElement.addEventListener('pointerdown',event=>{
   if(view||event.button!==0)return;
@@ -444,30 +854,64 @@ function move(dt,conditions) {
   const p=entity.position;
   const startX=p.x,startZ=p.z;
   if(state.driving){
-    const paved=Math.abs(p.x)<4||Math.abs(p.z)<3.5||Math.abs(p.x+8)<3;
-    const traction=conditions.traction*(paved?1:state.upgraded?.91:.76);
+    const model=currentVehicle();
+    const paved=isRoad(p.x,p.z,.1);
+    const traction=conditions.traction*(paved?1:state.upgraded?.91:.74);
     const force=state.fuel>0?forward:0;
-    speed+=force*dt*(Math.sign(speed)&&Math.sign(speed)!==force?15:8.5)*traction;
-    speed*=Math.exp(-dt*(brake?7:force?.48:2));
-    speed=THREE.MathUtils.clamp(speed,-6,19);
-    const turn=steer*dt*1.65*traction*Math.min(Math.abs(speed)/2,1)*Math.sign(speed);
-    entity.rotation.y+=turn;
-    yaw+=turn;
-    const x=p.x+Math.sin(entity.rotation.y)*speed*dt;
-    const z=p.z+Math.cos(entity.rotation.y)*speed*dt;
-    if(!valley.collision(x,z,1.03,state.world)){
+    const inDrift=Boolean(model.drift&&brake&&Math.abs(speed)>4.2&&Math.abs(steer)>0);
+    const trim=inDrift?1.15:brake?7:force?.48:2;
+    speed+=force*dt*(Math.sign(speed)&&Math.sign(speed)!==force?15:model.acceleration)*traction;
+    speed*=Math.exp(-dt*trim);
+    const condition=state.vehicles[state.vehicle].condition;
+    speed=THREE.MathUtils.clamp(speed,bike()?-3.1:-5.6,model.max*(.67+condition*.0033));
+    const turn=steer*dt*(bike()?1.95:1.59)*traction*Math.min(Math.abs(speed)/2,1)
+      *(1-Math.abs(speed)/model.max*.35)*Math.sign(speed);
+    const heading=entity.rotation.y+turn;
+    const valid=(x,z,rotation=entity.rotation.y)=>!blocksVehicle(valley.collision,x,z,rotation,model,state.world)
+      &&![-model.axle,0,model.axle].some(offset=>parkedCollision(x+Math.sin(rotation)*offset,z+Math.cos(rotation)*offset,model.radius,state.vehicle));
+    if(valid(p.x,p.z,heading)){entity.rotation.y=heading;yaw+=turn;}
+    driftAngle+=(inDrift?-steer*.58-driftAngle:-driftAngle)*Math.min(1,dt*(inDrift?2.4:4.2));
+    const vx=Math.sin(entity.rotation.y+driftAngle)*speed*dt;
+    const vz=Math.cos(entity.rotation.y+driftAngle)*speed*dt;
+    const [x,z]=slide(valid,p.x,p.z,vx,vz);
+    if(x===p.x&&z===p.z&&Math.abs(speed)>.3){
+      if(Math.abs(speed)>5&&state.world.time-impactAt>.45){
+        state.vehicles[state.vehicle].condition=Math.max(0,condition-4);
+        impactAt=state.world.time;
+        audio.cue('impact',state.settings.effects);
+      }
+      speed*=.24;
+    }else{
       p.x=x;p.z=z;
-    }else speed*=.13;
-    state.fuel=Math.max(0,state.fuel-Math.abs(speed)*dt*(state.upgraded?.010:state.world.road?.013:.021));
-    truck.animate(dt,speed,steer,brake||(forward<0&&speed>0),Boolean(state.cargo),visualTime,sunlight(state.world)<.35);
+    }
+    p.y=positionHeight(entity);
+    const arena=gap([p.x,p.z],points.drift.position)<13;
+    if(arena&&Math.abs(driftAngle)>.21&&Math.abs(speed)>5)driftChain+=dt*Math.abs(speed)*Math.abs(driftAngle)*10;
+    if(driftChain&&(!arena||Math.abs(driftAngle)<.12)){
+      driftScore+=Math.floor(driftChain);
+      driftChain=0;
+      if(driftScore>=45&&state.world.time>=(state.community.driftAt||0)){
+        transaction(state,10,'Quarry drift challenge');
+        state.community.driftAt=state.world.time+65;
+        notify('Drift challenge complete · +10 credits','complete');
+        driftScore=0;
+      }
+    }
+    if(state.vehicle==='tractor'&&Math.abs(speed)>1&&gap([p.x,p.z],points.allotment.position)<4&&!state.community.plot.prepared
+      &&keys.has('f')){
+      farmAction(state,'prepare');
+      notify('Tractor prepared the allotment.');
+      persist();
+    }
+    state.fuel=Math.max(0,state.fuel-Math.abs(speed)*dt*(state.upgraded?.8:1)*(state.world.road?.85:1)*model.fuelRate);
+    truck.animate(dt,speed,steer,brake||(forward<0&&speed>0),Boolean(state.cargo)||state.vehicle==='tractor',visualTime,isNight(state.world));
   }else{
     const side=-steer;
     const scale=(state.carry?4.1:running?8:5.2)*dt/(Math.hypot(forward,side)||1);
     const dx=(Math.cos(yaw)*side-Math.sin(yaw)*forward)*scale;
     const dz=(-Math.sin(yaw)*side-Math.cos(yaw)*forward)*scale;
-    const valid=(x,z)=>!valley.collision(x,z,.34,state.world)&&gap([x,z],vec(truck.root))>1.18;
-    if(valid(p.x+dx,p.z))p.x+=dx;
-    if(valid(p.x,p.z+dz))p.z+=dz;
+    const valid=(x,z)=>!valley.collision(x,z,.34,state.world)&&!parkedCollision(x,z,.34);
+    [p.x,p.z]=slide(valid,p.x,p.z,dx,dz);
     if(dx||dz){
       const heading=Math.atan2(dx,dz);
       entity.rotation.y+=Math.atan2(Math.sin(heading-entity.rotation.y),Math.cos(heading-entity.rotation.y))*Math.min(1,dt*15);
@@ -476,7 +920,7 @@ function move(dt,conditions) {
       lift=Math.max(0,lift+jump*dt);
       jump=lift>0?jump-dt*15:0;
     }
-    p.y=lift;
+    p.y=lift+positionHeight(entity);
     truck.animate(dt,0,0,false,Boolean(state.cargo),visualTime);
   }
   return {moving:Math.hypot(startX-p.x,startZ-p.z)>.001,running};
@@ -503,11 +947,11 @@ function placeCamera(dt) {
   }
   const pos=active().position;
   target.copy(pos).add(new THREE.Vector3(0,1.35,0));
-  const range=zoom+(state.driving?cameraMode===1?7:2:cameraMode?3:0);
+  const range=zoom+(state.driving?cameraMode===1?7:bike()?.8:2:cameraMode?3:0);
   desired.set(pos.x+Math.sin(yaw)*Math.cos(tilt)*range,pos.y+1.3+Math.sin(tilt)*range,pos.z+Math.cos(yaw)*Math.cos(tilt)*range);
   if(state.driving&&cameraMode===2){
     const angle=truck.root.rotation.y;
-    desired.set(pos.x+Math.sin(angle)*1.5,1.82,pos.z+Math.cos(angle)*1.5);
+    desired.set(pos.x+Math.sin(angle)*(bike()?.55:1.5),bike()?1.62:1.82,pos.z+Math.cos(angle)*(bike()?.55:1.5));
     target.set(pos.x+Math.sin(angle)*16,1.4,pos.z+Math.cos(angle)*16);
   }else{
     for(let t=.18;t<=1;t+=.14){
@@ -526,18 +970,32 @@ function placeCamera(dt) {
 
 function atmosphere(world,conditions,dt){
   const sunlightAmount=sunlight(world);
-  const twilight=hour(world)>=5&&hour(world)<8||hour(world)>17&&hour(world)<20;
+  const hours=hour(world);
+  const twilight=hours>=5&&hours<8||hours>17&&hours<20;
+  const orbit=(hours-6)/24*Math.PI*2;
+  const center=active().position;
+  sunDisk.position.set(center.x+Math.cos(orbit)*112,Math.sin(orbit)*86,center.z-40);
+  moon.position.set(center.x-Math.cos(orbit)*112,-Math.sin(orbit)*86,center.z-42);
+  sunDisk.visible=!isNight(world);
+  moon.visible=isNight(world);
+  stars.visible=isNight(world);
+  stars.position.set(center.x,0,center.z);
+  stars.material.opacity=Math.min(.9,Math.abs(Math.sin(orbit))*(conditions.sun+.1));
   sky.copy(night).lerp(twilight?dawn:clear,Math.min(1,sunlightAmount*1.9+(twilight?.65:.10)));
   sky.lerp(cloud,(1-conditions.sun)*.66);
   scene.fog.color.copy(sky);
   scene.fog.density=conditions.name==='Fog'?.033:conditions.rain>.5?.019:.008;
-  sun.intensity=.45+(twilight?.78:0)+sunlightAmount*conditions.sun*2.5;
+  const flash=conditions.name==='Storm'&&visualTime%16.8<.09;
+  sun.intensity=.45+(twilight?.78:0)+sunlightAmount*conditions.sun*2.5+(flash?1.8:0);
   ambient.intensity=1.02+sunlightAmount*1.15+(twilight?.55:0);
   const focus=active().position;
   sun.target.position.set(focus.x,0,focus.z);
   scout.set(-36*Math.cos(hour(world)/24*Math.PI*2),24+sunlightAmount*32,24);
   sun.position.copy(sun.target.position).add(scout);
-  rain.visible=conditions.rain>.5 && state.settings.graphics==='high';
+    const snow=conditions.name==='Snow';
+  rain.visible=(conditions.rain>.5||snow)&&state.settings.graphics!=='low';
+  rain.material.opacity=snow?.69:.46;
+  rain.material.color.setHex(snow?0xf1f8ff:0xc7deea);
   if(rain.visible){
     for(let i=0;i<particles.length;i+=6){
       if(particles[i+1]<=.1 || Math.abs(particles[i]-focus.x)>20 || Math.abs(particles[i+2]-focus.z)>20){
@@ -546,15 +1004,16 @@ function atmosphere(world,conditions,dt){
         particles[i+2]=focus.z+(Math.random()-.5)*32;
       }
       particles[i]+=dt*conditions.wind*3;
-      particles[i+1]-=dt*17;
+      particles[i+1]-=dt*(snow?3.2:17);
       particles[i+3]=particles[i]+.08;
-      particles[i+4]=particles[i+1]+.33;
+      particles[i+4]=particles[i+1]+(snow?.07:.33);
       particles[i+5]=particles[i+2];
     }
     rainGeometry.attributes.position.needsUpdate=true;
   }
   dustDelay-=dt;
-  if(state.driving&&!view&&Math.abs(speed)>4&&conditions.rain<.5&&dustDelay<=0&&Math.abs(truck.root.position.z)>4.5){
+  dust.material.color.setHex(Math.abs(driftAngle)>.2?0xb8bdba:0xcead70);
+  if(state.driving&&!view&&Math.abs(speed)>4&&conditions.rain<.5&&dustDelay<=0&&(!isRoad(...vec(truck.root))||Math.abs(driftAngle)>.2)){
     const p=truck.root.position;
     const angle=truck.root.rotation.y;
     const offset=(Math.random()-.5)*1.8;
@@ -578,53 +1037,15 @@ function atmosphere(world,conditions,dt){
     bird.children.forEach((wing,j)=>{wing.rotation.z=Math.sin(visualTime*7+i)*.55*(j?1:-1);});
   });
 }
-function drawMap(canvas,large=false) {
-  const ctx=canvas.getContext('2d'), size=canvas.width;
-  const p=vec(active()), focus=large?[0,0]:p;
-  const scale=size/(large?124:54);
-  const x=world=>size/2+(world-focus[0])*scale;
-  const y=world=>size/2+(world-focus[1])*scale;
-  const field=(a,b,w,d,color)=>{
-    ctx.fillStyle=color;
-    ctx.fillRect(x(a-w/2),y(b-d/2),w*scale,d*scale);
-  };
-  ctx.fillStyle='#384c37';
-  ctx.fillRect(0,0,size,size);
-  field(35,0,7,128,'#507d80');
-  field(0,0,7,112,'#898374');
-  field(-12,0,80,6,'#898374');
-  field(-8,16,5,34,'#898374');
-  field(14,14,4,24,'#898374');
-  field(18,-5,4,14,'#898374');
-  field(46,0,15,5,'#898374');
-  if(state.world.road)field(35,0,8.5,5,'#be9d69');
-  for(const [place,[a,b]] of Object.entries(locations)){
-    if(place==='truck')continue;
-    field(a,b,1.8,1.8,'#a9b38b');
-    if(large){
-      ctx.fillStyle='#fff1ca';ctx.font='11px system-ui';
-      ctx.fillText(place[0].toUpperCase()+place.slice(1),x(a)+4,y(b)-5);
-    }
-  }
-  const obj=current();
-  if(obj){
-    ctx.fillStyle='#f5c56a';ctx.beginPath();
-    ctx.arc(THREE.MathUtils.clamp(x(obj.position[0]),5,size-5),THREE.MathUtils.clamp(y(obj.position[1]),5,size-5),4,0,Math.PI*2);ctx.fill();
-  }
-  ctx.save();
-  ctx.translate(x(p[0]),y(p[1]));
-  ctx.rotate(-active().rotation.y);
-  ctx.fillStyle='#fffae6';
-  ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(5,-5);ctx.lineTo(0,-2);ctx.lineTo(-5,-5);ctx.fill();
-  ctx.restore();
-}
 function updateHud(conditions) {
   const w=state.world,m=missions[state.mission], obj=current();
   const hours=hour(w), minutes=Math.floor((hours%1)*60);
   id('clock').textContent=`Day ${day(w)} · ${String(Math.floor(hours)).padStart(2,'0')}:${String(minutes).padStart(2,'0')}`;
   id('weather').textContent=conditions.name;
+  const remaining=seasonRemaining(w);
+  id('season').textContent=`${season(w).name} · ${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')}`;
   id('credits').textContent=Math.floor(state.money);
-  id('xp').textContent=state.xp;
+  id('xp').textContent=state.community.reputation;
   id('health').textContent=Math.round(w.health)+'%';
   id('development').textContent=Math.round(state.mission/missions.length*100)+'%';
   id('chapter').textContent=m?`PROJECT ${state.mission+1} OF ${missions.length}`:'CAMPAIGN COMPLETE';
@@ -637,7 +1058,23 @@ function updateHud(conditions) {
   id('vehicle').hidden=!state.driving;
   id('speed').textContent=Math.floor(Math.abs(speed)*3.6);
   id('fuel').textContent='Fuel '+Math.floor(state.fuel)+'%';
-  id('cargo').textContent=state.cargo||'Empty cargo bed';
+  id('cargo').textContent=state.cargo||(state.community.contract?.phase==='deliver'?'Grocery parcel':'No cargo');
+  id('condition').textContent='Condition '+state.vehicles[state.vehicle].condition+'%';
+  id('drift').hidden=!currentVehicle().drift||!(driftScore||driftChain);
+  id('drift').textContent='Drift '+Math.floor(driftScore+driftChain);
+  if(!view)updateRoute();
+  const nav=id('navigation');
+  const navHeading=state.driving?active().rotation.y:yaw+Math.PI;
+  const guide=navigationInstruction(route,navHeading);
+  nav.hidden=!guide||guide.meters<3;
+  if(!guide&&state.waypoint){
+    nav.hidden=false;
+    nav.textContent='Waypoint · no accessible route';
+  }
+  if(guide){
+    const arrow=Math.abs(guide.turn)>2.3?'↶':guide.turn<-.45?'↱':guide.turn>.45?'↰':'↑';
+    nav.textContent=`${arrow} ${guide.direction} · ${guide.meters} m`;
+  }
   const directions=['N','NE','E','SE','S','SW','W','NW'];
   id('compass').textContent=directions[(Math.round(-yaw/(Math.PI/4))%8+8)%8];
   const prompt=id('prompt');
@@ -648,19 +1085,23 @@ function updateHud(conditions) {
     else if(finish()&&state.carry==='produce'&&gap(vec(player.root),locations.market)<2.75)caption='E · Supply the market';
     else if(finish()&&state.carry==='produce'&&gap(vec(player.root),vec(truck.root))<3.4)caption='E · Load produce';
     else if(finish()&&state.cargo==='produce'&&gap(vec(player.root),vec(truck.root))<3.4&&gap(vec(truck.root),locations.market)<8)caption='E · Unload produce';
-    else if(gap(vec(player.root),vec(truck.root))<3.4)caption='V · Enter pickup';
+    else if(state.community.event&&gap(vec(player.root),points.repair.position)<3)caption='E · Repair the storm-damaged light';
+    else if(fishingTimer)caption=state.world.time-fishingTimer>=2?'E · Reel in':'Wait for a bite';
+    else if(nearbyInteraction(vec(player.root)))caption='E · '+nearbyInteraction(vec(player.root)).label;
+    else if(Object.keys(state.vehicles).some(key=>gap(vec(player.root),vec(vehicleViews[key].root))<3.4))caption='V · Mount or enter vehicle';
     else if(gap(vec(player.root),locations.depot)<2.75)caption='E · Depot services';
     else if(state.scrap&&gap(vec(player.root),locations.recycle)<2.75)caption='E · Recycle scrap';
   }else caption='Space · Brake  /  V · Exit';
   prompt.hidden=!caption;
   prompt.textContent=caption;
-  drawMap(id('minimap'));
+  minimap.render();
 }
 
 let last=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
-  const dt=Math.min((now-last)/1000,.2);
+  const elapsed=(now-last)/1000;
+  const dt=Math.min(elapsed,.2);
   last=now;
   visualTime+=dt;
   if(view==='intro'){
@@ -677,24 +1118,49 @@ function frame(now){
       const next=move(dt/substeps,conditions);
       motion={moving:motion.moving||next.moving,running:next.running};
     }
-    tick+=dt;
+    const previousEvent=state.community.event;
+    tick+=(document.hidden?0:Math.min(elapsed,1))*state.settings.timeScale;
     while(tick>=.25){
       simulate(state,.25);
       tick-=.25;
     }
+    if(!previousEvent&&state.community.event)notify('Storm damage at Meadow Common · see the journal');
     autosave+=dt;
     if(autosave>5){persist();autosave=0;}
     worked=Math.max(0,worked-dt);
+    if(fishingTimer&&state.world.time-fishingTimer>4.5){
+      fishingTimer=0;
+      notify('The fish got away.');
+    }
+    for(const key of ['overlook','trail','fishing']){
+      if(!state.community.discovered.includes(key)&&gap(vec(active()),points[key].position)<3){
+        state.community.discovered.push(key);
+        transaction(state,4,'Exploration · '+points[key].name);
+        notify(points[key].name+' discovered · +4 credits');
+        persist();
+        break;
+      }
+    }
   }
-  player.root.visible=!state.driving;
-  player.animate(visualTime,motion.moving,motion.running,Boolean(state.carry||state.scrap),worked>0);
+  const riding=state.driving&&bike();
+  if(riding){
+    player.root.position.copy(truck.root.position);
+    player.root.position.y+=.53;
+    player.root.rotation.y=truck.root.rotation.y;
+  }
+  player.root.visible=!state.driving||riding;
+  for(const key of Object.keys(state.vehicles)){
+    vehicleViews[key].root.visible=key===state.vehicle||gap(vec(active()),vec(vehicleViews[key].root))<55;
+  }
+  player.animate(visualTime,motion.moving,motion.running,Boolean(state.carry||state.scrap),worked>0,riding);
   const obj=current();
   valley.marker.visible=Boolean(obj);
   if(obj)valley.marker.position.set(obj.position[0],.17+Math.sin(visualTime*3)*.08,obj.position[1]);
-  valley.update(state,world,visualTime,conditions,sunlight(world)<.3);
+  valley.update(state,world,visualTime,conditions,isNight(world),projection?.community);
+  population.update(state,vec(active()),visualTime,conditions);
   atmosphere(world,conditions,dt);
   placeCamera(dt);
-  audio.update({speed,driving:state.driving,moving:motion.moving,indoors:Boolean(view),weather:conditions,settings:state.settings});
+  audio.update({speed,driving:state.driving,moving:motion.moving,indoors:Boolean(view),weather:conditions,settings:state.settings,vehicle:state.vehicle,river:Math.abs(active().position.x-35)<8,night:isNight(world)});
   hudTimer+=dt;
   if(started&&hudTimer>.10){updateHud(climate(state.world));hudTimer=0;}
   if(!view&&toastTimer>0){

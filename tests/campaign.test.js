@@ -1,3 +1,5 @@
+import { acquire, heavyCargo } from '../src/systems/VehicleSystem.js';
+import { DAY_SECONDS } from '../src/systems/SeasonSystem.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { interact, litter, missions, objective, locations } from '../src/systems/MissionSystem.js';
@@ -22,6 +24,11 @@ function campaign(power,landUse) {
     const id = state.mission;
     const step = missions[id].steps[state.step];
     const before = state.step;
+    if(heavyCargo.has(step.item)&&step.type==='load'&&state.vehicle==='bike'){
+      assert.match(interact(state,'e',nearby),/Heavy load/);
+      assert.match(acquire(state,'truck',true),/rented/);
+      state.vehicle='truck';
+    }
     assert.equal(interact(state,step.key||'e',{...nearby,near:false}),undefined);
     if(step.type==='take') assert.ok(state.money>=step.cost,'standard play can afford all deliveries');
     if(step.type==='load'||step.type==='unload'){
@@ -61,7 +68,7 @@ test('forecast advances the same rules without mutating the original or implicit
   const before=structuredClone(state);
   const future=forecast(state,7,false);
   assert.deepEqual(state,before);
-  assert.equal(future.world.time-before.world.time,630);
+  assert.equal(future.world.time-before.world.time,7*DAY_SECONDS);
   assert.ok(future.money>before.money);
   assert.ok(future.world.pollution>before.world.pollution);
   assert.equal(forecast(newGame(),30).world.market,false);

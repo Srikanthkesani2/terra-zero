@@ -1,3 +1,6 @@
+import { transaction } from './CommunitySystem.js';
+import { heavyCargo, models } from './VehicleSystem.js';
+
 export const locations = {
   home: [-12, 20.5], truck: [-7, 18], depot: [-7, 12], recycle: [-15, 29],
   garden: [-19, 13], pump: [12, 13], farm: [19, 24], market: [18, -11],
@@ -7,7 +10,7 @@ export const litter = [[-15, 24], [-18, 26], [-11, 27], [-19, 31]];
 const work = (where, label, tool = 'f') => ({ type: 'work', where, label, key: tool });
 const haul = (where, item, cost, source = 'depot') => [
   { type: 'take', where: source, label: `Pick up ${item} · ${cost} cr`, item, cost },
-  { type: 'load', label: `Load ${item} into the pickup`, item },
+  { type: 'load', label: `Load ${item} onto your vehicle`, item },
   { type: 'unload', where, label: `Park nearby and unload ${item}`, item },
   { type: 'deliver', where, label: `Carry ${item} to the work marker`, item },
 ];
@@ -20,7 +23,7 @@ export const missions = [
   { title: 'Establish agriculture', reward: 28, steps: [...haul('farm', 'crop seed', 18),
     work('farm', 'Prepare the crop rows'), work('farm', 'Plant the crop seed'), work('farm', 'Open the irrigation channel'),
     { ...work('farm', 'Harvest ripe produce', 'e'), type: 'harvest' },
-    {type:'load',label:'Load fresh produce into the pickup',item:'produce'},
+    {type:'load',label:'Load fresh produce onto your vehicle',item:'produce'},
     {type:'unload',where:'market',label:'Park near the market and unload the produce',item:'produce'},
     {type:'deliver',where:'market',label:'Carry produce to the temporary market stall',item:'produce'}] },
   { title: 'Build the local economy', reward: 40, steps: [...haul('market', 'market materials', 30),
@@ -62,18 +65,19 @@ export function interact(state, key, { near, truckNear, choice, litterIndex }) {
       state.recycled.push(state.litterIndex);
       state.carry = null;
       state.litterIndex = null;
-      state.money += 4;
+      transaction(state,4,'Recycling');
       w.cleanups++;
       w.pollution -= 9;
       if (state.recycled.length < litter.length) return 'Recycled · +4 credits';
       break;
     case 'take':
       if (state.money < step.cost) return 'Recycle scrap at the depot to earn credits';
-      state.money -= step.cost;
+      transaction(state,-step.cost,step.item);
       state.carry = step.item;
       break;
     case 'load':
       if (state.carry !== step.item || !truckNear) return;
+      if(heavyCargo.has(step.item)&&models[state.vehicle]?.capacity===1)return 'Heavy load · borrow or rent a pickup at Pine & Spoke Motors';
       state.cargo = state.carry;
       state.carry = null;
       break;
@@ -88,7 +92,7 @@ export function interact(state, key, { near, truckNear, choice, litterIndex }) {
       if (step.item === 'produce') {
         w.supply += 32;
         w.delivered += 32;
-        state.money += 12;
+        transaction(state,12,'Market delivery');
       }
       break;
     case 'harvest':
@@ -111,7 +115,8 @@ export function interact(state, key, { near, truckNear, choice, litterIndex }) {
   }
   state.step++;
   if (state.step < mission.steps.length) return 'Progress saved';
-  state.money += mission.reward;
+  transaction(state,mission.reward,mission.title);
+  if(state.community)state.community.reputation+=state.mission===0?1:2;
   state.xp += 20 + state.mission * 5;
   if (state.mission === 1) {
     w.watered = true;
